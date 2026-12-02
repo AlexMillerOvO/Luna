@@ -216,7 +216,8 @@ C0 总控 ──派活包──▶ D1..D5 分支
 | orchestration | `orchestration/08_pitfalls.md` | 14 条失效模式 → 开工前怎么防 |
 | orchestration | `orchestration/09_judgment.md` | 收到回报之后怎么判、什么时候停、规则怎么立 |
 | design | `design/index.md` | **设计模块入口**：13 种需求 → 该读哪一篇（只读一篇） |
-| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` |
+| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `import` / `gen` |
+| `src/blocks.mjs` | CONTRACTS.md 与 JSON 的互转模型（round-trip 逐字节一致） |
 | `tools/audit-docs.mjs` | 契约/状态漂移审计 |
 | tools | `templates/` | 派活、回报、CONTRACTS、STATE、TUNING、模块入口 |
 | tools | `examples/` | 派活包、回报包、审计输出的完整样例 |

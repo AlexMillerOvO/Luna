@@ -4,6 +4,8 @@
 // usage:
 //   luna check [--json] [root]      run gates: project (docs/CONTRACTS.md) -> audit, else selfcheck
 //   luna status [root]              module status table from docs/STATE.md
+//   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
+//   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
 //   luna get event:<name> [root]    one event contract (payload/sender/consumers)
 //   luna get module:<name> [root]   one module contract (signature/stub/gate)
@@ -16,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parse, render } from '../src/blocks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
@@ -32,6 +35,8 @@ function usage() {
 
   check [--json] [root]       run gates (--json for machine output)
   status [root]               module status from docs/STATE.md
+  import <in.md> [out.json]   CONTRACTS.md -> JSON
+  gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search markdown
   get event:<name> [root]     event contract
   get module:<name> [root]    module contract
@@ -190,9 +195,33 @@ function cmdRules(root) {
   console.log('[END] 硬规则与完成定义，违反任一条按未完成处理');
 }
 
+// —————————————————————————————————— import / gen
+function cmdImport(inFile, outFile) {
+  if (!inFile) { usage(); process.exit(2); }
+  const md = fs.readFileSync(inFile, 'utf8');
+  const model = parse(md);
+  const json = JSON.stringify(model, null, 1);
+  if (outFile) { fs.writeFileSync(outFile, json + '\n'); console.log(`✓ ${outFile}`); }
+  else process.stdout.write(json + '\n');
+}
+
+function cmdGen(inFile, outFile) {
+  if (!inFile) { usage(); process.exit(2); }
+  const model = JSON.parse(fs.readFileSync(inFile, 'utf8'));
+  const md = render(model);
+  if (outFile) { fs.writeFileSync(outFile, md); console.log(`✓ ${outFile}`); }
+  else process.stdout.write(md);
+}
+
 // —————————————————————————————————— dispatch
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') { usage(); process.exit(0); }
+
+if (cmd === 'import' || cmd === 'gen') {
+  const [a1, a2] = rest;
+  cmd === 'import' ? cmdImport(a1, a2) : cmdGen(a1, a2);
+  process.exit(0);
+}
 
 const flags = rest.filter((a) => a.startsWith('--'));
 const positional = rest.filter((a) => !a.startsWith('--'));

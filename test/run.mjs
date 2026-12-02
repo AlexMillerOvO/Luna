@@ -3,6 +3,8 @@
 // 用法：npm test   或   node test/run.mjs
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +83,29 @@ test('rules 输出硬规则', () => {
   const r = run(['rules'], FIX('ok'));
   eq(r.status, 0, '退出码');
   has(r.stdout, '硬规则');
+});
+
+test('import 解析出事件表与模块', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-'));
+  const out = path.join(dir, 'c.json');
+  const r = run(['import', path.join(HERE, 'fixtures', 'contracts', 'sample.md'), out]);
+  eq(r.status, 0, '退出码');
+  const model = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const kinds = model.blocks.map((x) => (x.type === 'table' ? x.kind : x.type));
+  if (!kinds.includes('events')) throw new Error('没有事件表');
+  if (!kinds.includes('module')) throw new Error('没有模块块');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('gen 还原 fixture 逐字节一致', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-'));
+  const json = path.join(dir, 'c.json');
+  const md = path.join(dir, 'c.md');
+  const src = path.join(HERE, 'fixtures', 'contracts', 'sample.md');
+  eq(run(['import', src, json]).status, 0, 'import');
+  eq(run(['gen', json, md]).status, 0, 'gen');
+  if (!fs.readFileSync(src).equals(fs.readFileSync(md))) throw new Error('round-trip 不一致');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('find 命中并带行号', () => {
