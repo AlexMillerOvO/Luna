@@ -80,7 +80,7 @@ node agents-luna/tools/audit-docs.mjs /path/to/project
 已经有代码、只是没规矩的项目（最常见的情况）：
 
 1. **先量，不要先改**。跑一次 `audit-docs.mjs`，把现有的契约漂移记下来。工具会把"已知欠账"和"新问题"分开——历史欠账不该阻塞你。
-   改标准本身时跑 `node agents-luna/tools/selfcheck.sh agents-luna`（编号 / 结构 / 引用 / 裸编号 / 索引）；改项目时跑 `audit-docs`。
+   改标准本身跑 `node agents-luna/bin/luna.mjs check`（等价于 `selfcheck.sh`）；改项目跑同一条命令（等价于 `audit-docs`）。
 2. **装规则**：`AGENTS.md`（已预填）→ 项目根，按现有目录结构改所有权表（不是按理想的模块划分）。
 3. **把欠账落盘**：在项目根建 `.audit-known.json`，把第 1 步查出来的历史欠账登记进去。**标准保持零容忍，每个项目自己背自己的账**。
 4. **补闸门**：看 `orchestration/04_gates.md` 的五类闸门，缺哪条补哪条。优先补"能判负"的那几条，不要先补覆盖率。
@@ -192,7 +192,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
-> 静态自检：`bash tools/selfcheck.sh .`（编号 / 结构 / 引用 / 裸编号 / 索引，exit 0 才算过）。
+> 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
 
 ---
 
@@ -215,7 +215,8 @@ C0 总控 ──派活包──▶ D1..D5 分支
 | orchestration | `orchestration/08_pitfalls.md` | 14 条失效模式 → 开工前怎么防 |
 | orchestration | `orchestration/09_judgment.md` | 收到回报之后怎么判、什么时候停、规则怎么立 |
 | design | `design/index.md` | **设计模块入口**：13 种需求 → 该读哪一篇（只读一篇） |
-| tools | `tools/audit-docs.mjs` | 契约/状态漂移审计 |
+| tools | `bin/luna.mjs` | 查询与校验 CLI：`check` / `find` / `get event:` / `get module:` / `rules` |
+| `tools/audit-docs.mjs` | 契约/状态漂移审计 |
 | tools | `templates/` | 派活、回报、CONTRACTS、STATE、TUNING、模块入口 |
 | tools | `examples/` | 派活包、回报包、审计输出的完整样例 |
 
