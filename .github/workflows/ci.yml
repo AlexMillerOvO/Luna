@@ -4,16 +4,27 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: CLI 测试
+      - name: 环境检查
+        run: node bin/luna.mjs doctor
+
+      - name: CLI 测试（29 个用例）
         run: npm test
 
       - name: 标准自检
