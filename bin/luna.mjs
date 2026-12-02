@@ -30,6 +30,7 @@ import { parse, render, eventIndex, validate } from '../src/blocks.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
 const ROOT = process.cwd();
+const posix = (p) => p.split(path.sep).join('/');
 
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots',
   '.next', 'out', 'target', 'coverage', 'vendor', '.venv', 'tmp', 'logs']);
@@ -97,11 +98,11 @@ function checkGenerated(root) {
 // —————————————————————————————————— check
 function cmdCheck(root, asJson) {
   const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
-  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.sh'));
-  if (!isProject && !isStandard) die('既不是项目（缺 docs/CONTRACTS.md），也不是标准目录（缺 tools/selfcheck.sh）', 2);
+  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.mjs'));
+  if (!isProject && !isStandard) die('既不是项目（缺 docs/CONTRACTS.md），也不是标准目录（缺 tools/selfcheck.mjs）', 2);
   const audit = path.join(STD, 'tools', 'audit-docs.mjs');
-  const self = path.join(STD, 'tools', 'selfcheck.sh');
-  const bin = isProject ? process.execPath : 'bash';
+  const self = path.join(STD, 'tools', 'selfcheck.mjs');
+  const bin = process.execPath;
   const args = isProject ? [audit, root] : [self, root];
 
   const gen = checkGenerated(root);
@@ -135,7 +136,7 @@ function cmdCheck(root, asJson) {
     pass,
     code: pass ? 0 : (r.status || 1),
     mode: isProject ? 'project' : 'standard',
-    root: path.relative(ROOT, root) || '.',
+    root: posix(path.relative(ROOT, root)) || '.',
     contracts,
     failures,
   }, null, 2));
@@ -193,7 +194,7 @@ function cmdFind(kw, root, opts) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes(kw)) {
-        hits.push(`${path.relative(root, f)}:${i + 1}  ${lines[i].trim().slice(0, 70)}`);
+        hits.push(`${posix(path.relative(root, f))}:${i + 1}  ${lines[i].trim().slice(0, 70)}`);
         if (hits.length >= max) break;
       }
     }
@@ -222,7 +223,7 @@ function loadModel(root) {
 
 function readContracts(root) {
   const p = path.join(root, 'docs', 'CONTRACTS.md');
-  if (!fs.existsSync(p)) die(`找不到 ${path.relative(ROOT, p)}（请在项目根执行，或用项目根作为参数）`);
+  if (!fs.existsSync(p)) die(`找不到 ${posix(path.relative(ROOT, p))}（请在项目根执行，或用项目根作为参数）`);
   return { file: p, lines: fs.readFileSync(p, 'utf8').split('\n') };
 }
 
@@ -248,7 +249,7 @@ function cmdGetEvent(name, root) {
   console.log(`payload   ${cells[1] || '-'}`);
   console.log(`flow      ${cells[2] || '-'}`);
   console.log(`status    ${cells[3] || '-'}`);
-  console.log(`source    ${path.relative(root, file)}:${idx + 1}`);
+  console.log(`source    ${posix(path.relative(root, file))}:${idx + 1}`);
   console.log('[END]');
 }
 
@@ -272,7 +273,7 @@ function cmdGetModule(name, root) {
     if (/^#{2,3}\s/.test(lines[i])) break;
     if (lines[i].trim()) { console.log(lines[i].trim().slice(0, 110)); n++; }
   }
-  console.log(`source    ${path.relative(root, file)}:${start + 1}`);
+  console.log(`source    ${posix(path.relative(root, file))}:${start + 1}`);
   console.log('[END]');
 }
 
@@ -380,9 +381,9 @@ function cmdDoctor(root) {
   }
 
   const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
-  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.sh'));
+  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.mjs'));
   if (isProject) out.push('✓ 项目模式（docs/CONTRACTS.md）');
-  else if (isStandard) out.push('✓ 标准模式（tools/selfcheck.sh）');
+  else if (isStandard) out.push('✓ 标准模式（tools/selfcheck.mjs）');
   else { bad++; out.push('✗ 既不是项目也不是标准目录 → 先 luna init'); }
 
   if (fs.existsSync(path.join(root, 'docs', 'contracts.json'))) out.push('✓ docs/contracts.json 存在');
@@ -499,7 +500,7 @@ function cmdInit(dir, opts) {
   const kept = [];
   function put(file, content) {
     if (fs.existsSync(file)) {
-      if (!opts.force) { kept.push(path.relative(target, file)); return; }
+      if (!opts.force) { kept.push(posix(path.relative(target, file))); return; }
       fs.copyFileSync(file, file + '.bak');
     }
     fs.writeFileSync(file, content);
@@ -515,7 +516,7 @@ function cmdInit(dir, opts) {
     const model = parse(fs.readFileSync(cm, 'utf8'));
     fs.writeFileSync(cj, JSON.stringify(model, null, 1) + '\n');
   } else {
-    kept.push(path.relative(target, cj));
+    kept.push(posix(path.relative(target, cj)));
   }
 
   console.log(`✓ 已初始化 ${target}`);
@@ -632,7 +633,7 @@ function cmdLogFind(kw, root) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes(kw)) {
-        hits.push(`${path.relative(root, f)}:${i + 1}  ${lines[i].trim().slice(0, 80)}`);
+        hits.push(`${posix(path.relative(root, f))}:${i + 1}  ${lines[i].trim().slice(0, 80)}`);
         if (hits.length >= 10) break;
       }
     }

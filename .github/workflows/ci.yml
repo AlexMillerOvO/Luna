@@ -13,8 +13,12 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,7 +28,7 @@ jobs:
       - name: 环境检查
         run: node bin/luna.mjs doctor
 
-      - name: CLI 测试（29 个用例）
+      - name: CLI 测试
         run: npm test
 
       - name: 标准自检
@@ -34,7 +38,4 @@ jobs:
         run: node bin/luna.mjs check test/fixtures/ok
 
       - name: 契约往返逐字节一致
-        run: |
-          node bin/luna.mjs import test/fixtures/contracts/sample.md /tmp/c.json
-          node bin/luna.mjs gen /tmp/c.json /tmp/c.md
-          diff test/fixtures/contracts/sample.md /tmp/c.md
+        run: node test/roundtrip.mjs

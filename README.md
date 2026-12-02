@@ -96,7 +96,7 @@ node agents-luna/tools/audit-docs.mjs /path/to/project
 已经有代码、只是没规矩的项目（最常见的情况）：
 
 1. **先量，不要先改**。跑一次 `audit-docs.mjs`，把现有的契约漂移记下来。工具会把"已知欠账"和"新问题"分开——历史欠账不该阻塞你。
-   改标准本身跑 `node agents-luna/bin/luna.mjs check`（等价于 `selfcheck.sh`）；改项目跑同一条命令（等价于 `audit-docs`）。
+   改标准本身跑 `node agents-luna/bin/luna.mjs check`（等价于 `selfcheck.mjs`）；改项目跑同一条命令（等价于 `audit-docs`）。
 2. **装规则**：`AGENTS.md`（已预填）→ 项目根，按现有目录结构改所有权表（不是按理想的模块划分）。
    同时写各工具的入口文件：`luna adapters` 生成 `CLAUDE.md`、`.cursor/rules/luna.mdc`、`.github/copilot-instructions.md`、`.windsurfrules`、`.clinerules`，它们都只指向 `AGENTS.md`，不复制规则。
 3. **把欠账落盘**：在项目根建 `.audit-known.json`，把第 1 步查出来的历史欠账登记进去。**标准保持零容忍，每个项目自己背自己的账**。
@@ -209,7 +209,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
-> 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
+> 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.mjs` 或项目侧 `audit-docs`，exit 0 才算过）。
 > CLI 自带测试：`npm test`（27 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/适配/契约往返/结构校验）。
 > 命令边界见 `CLI.md`（含 `doctor` 环境检查）；CI 在 `.github/workflows/ci.yml`。
 > 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。

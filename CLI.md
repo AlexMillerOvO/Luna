@@ -31,12 +31,12 @@ luna check --json [root]
 | 项目里有什么 | 走哪条 | 说明 |
 | --- | --- | --- |
 | `docs/CONTRACTS.md` | `tools/audit-docs.mjs` | 查事件、模块表、跨组依赖 |
-| 只有标准目录（`tools/selfcheck.sh`） | `selfcheck.sh` | 查编号、结构、引用、裸编号、索引 |
+| 只有标准目录（`tools/selfcheck.mjs`） | `selfcheck.mjs` | 查编号、结构、引用、裸编号、索引 |
 | 两者都没有 | 直接 `exit 2` | 防止在无关目录误跑 |
 
 有 `docs/contracts.json` 时，额外比对 `CONTRACTS.md` 是否等于 `gen(json)` 的输出；不一致报红并指出首个差异行。
 
-**注意**：标准目录模式调用 `selfcheck.sh`，需要 bash（Windows 需 WSL 或 Git Bash）。
+标准目录模式调用 `selfcheck.mjs`（Node 实现），Windows / macOS / Linux 一致，不依赖 bash。
 
 `--json` 输出：
 
@@ -153,5 +153,5 @@ luna rules [root]
 ## 已知边界
 
 - 只读 Markdown，不解析代码；跨组依赖检查在 `audit-docs.mjs` 里。
-- 路径与文件名按 POSIX 处理，Windows 建议在 WSL 或 Git Bash 下用。
+- Windows 原生可用：自检是 Node 实现，不依赖 bash。提交钩子由 Git for Windows 的 sh 执行。
 - `find` 跳过 `docs/shots/`（截图目录），因为那是证据不是文档。

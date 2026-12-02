@@ -177,7 +177,10 @@ test('log add 递增编号并可检索', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const HAS_BASH = spawnSync('bash', ['-c', 'echo ok'], { encoding: 'utf8' }).status === 0;
+
 test('hook 安装后可运行，且能拦下不一致', () => {
+  if (!HAS_BASH) { console.log('  (跳过：本机没有 bash，Git for Windows 自带)'); return; }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-hook-'));
   fs.cpSync(FIX('ok'), dir, { recursive: true });
   const g = spawnSync('git', ['init', '-q'], { cwd: dir });
@@ -185,11 +188,11 @@ test('hook 安装后可运行，且能拦下不一致', () => {
   eq(run(['hook', '.', ], dir).status, 0, 'hook install');
   const hook = path.join(dir, '.git', 'hooks', 'pre-commit');
   if (!fs.existsSync(hook)) throw new Error('钩子未生成');
-  const okRun = spawnSync('sh', [hook], { cwd: dir, encoding: 'utf8' });
+  const okRun = spawnSync('bash', [hook], { cwd: dir, encoding: 'utf8' });
   eq(okRun.status, 0, '钩子首次运行');
   eq(run(['import', path.join(dir, 'docs', 'CONTRACTS.md'), path.join(dir, 'docs', 'contracts.json')], dir).status, 0, 'import');
   fs.appendFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), '\n手改\n');
-  const bad = spawnSync('sh', [hook], { cwd: dir, encoding: 'utf8' });
+  const bad = spawnSync('bash', [hook], { cwd: dir, encoding: 'utf8' });
   eq(bad.status, 1, '钩子拦截');
   fs.rmSync(dir, { recursive: true, force: true });
 });
