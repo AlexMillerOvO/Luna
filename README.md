@@ -1,5 +1,7 @@
 # agents-luna · 使用指南
 
+[![ci](https://github.com/AlexMillerOvO/Luna-CLI/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexMillerOvO/Luna-CLI/actions/workflows/ci.yml)
+
 **用多个 AI agent 协作，从零产出单文件 HTML 大型游戏的标准化工作流。**
 
 不是提示词合集，是一套带闸门的工程制度：谁写哪块代码、怎么派活、怎么回报、什么算"做完了"、怎么证明它没坏。
