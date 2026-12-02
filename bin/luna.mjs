@@ -86,7 +86,7 @@ function checkGenerated(root) {
   const v = validate(model);
   if (!v.ok) return { ok: false, error: `contracts.json 结构不合法：${v.errors[0]}`, errors: v.errors };
   const expected = render(model);
-  const actual = fs.readFileSync(mdPath, 'utf8');
+  const actual = fs.readFileSync(mdPath, 'utf8').replace(/\r\n/g, '\n');
   if (expected === actual) return { ok: true };
   const a = actual.split('\n');
   const b = expected.split('\n');

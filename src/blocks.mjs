@@ -29,7 +29,7 @@ function classify(headLine) {
 
 /** 解析 markdown → { version, blocks } */
 export function parse(md) {
-  const lines = md.split('\n');
+  const lines = md.replace(/\r\n/g, '\n').split('\n');
   const blocks = [];
   let raw = [];
 
