@@ -200,16 +200,24 @@ test('init 生成可立即通过 check 的项目', () => {
   const r = run(['init', dir], path.dirname(dir));
   eq(r.status, 0, 'init');
   if (!fs.existsSync(path.join(dir, 'docs', 'contracts.json'))) throw new Error('缺 contracts.json');
+  has(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8'), '#空白');
   const c = run(['check'], dir);
   eq(c.status, 0, 'check');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('init 遇到已有 AGENTS.md 时拒绝', () => {
+test('init 把已有的 AGENTS.md / CLAUDE.md 并入自定义区', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-init2-'));
-  fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# x\n');
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# 我的规则\n');
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# Claude 规则\n');
   const r = run(['init', dir], path.dirname(dir));
-  eq(r.status, 2, '退出码');
+  eq(r.status, 0, '退出码');
+  const md = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  has(md, '我的规则');
+  has(md, 'Claude 规则');
+  const i = md.indexOf('BEGIN CUSTOM');
+  if (md.indexOf('我的规则') < i) throw new Error('规则没落在自定义区内');
+  if (!fs.existsSync(path.join(dir, 'AGENTS.md.bak'))) throw new Error('缺备份');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

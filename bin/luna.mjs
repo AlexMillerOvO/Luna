@@ -363,8 +363,21 @@ function cmdInit(dir, opts) {
   fs.mkdirSync(target, { recursive: true });
 
   const agents = path.join(target, 'AGENTS.md');
-  if (fs.existsSync(agents) && !opts.force) die(`${agents} 已存在；要覆盖加 --force`, 2);
-  fs.copyFileSync(path.join(STD, 'AGENTS.md'), agents);
+  const base = fs.readFileSync(path.join(STD, 'AGENTS.md'), 'utf8');
+
+  // 已有 AGENTS.md / CLAUDE.md 时，把原文并进 §10 的自定义区，不丢用户规则。
+  const parts = [];
+  for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+    const f = path.join(target, name);
+    if (!fs.existsSync(f)) continue;
+    if (!opts.force) parts.push(fs.readFileSync(f, 'utf8').trim());
+    fs.copyFileSync(f, f + '.bak');
+  }
+  const CUSTOM_RE = /<!-- BEGIN CUSTOM -->[\s\S]*?<!-- END CUSTOM -->/;
+  const merged = parts.filter(Boolean).length && !opts.force
+    ? base.replace(CUSTOM_RE, `<!-- BEGIN CUSTOM -->\n${parts.filter(Boolean).join('\n\n')}\n<!-- END CUSTOM -->`)
+    : base;
+  fs.writeFileSync(agents, merged);
 
   const docs = path.join(target, 'docs');
   fs.mkdirSync(docs, { recursive: true });
@@ -377,6 +390,7 @@ function cmdInit(dir, opts) {
   fs.writeFileSync(path.join(docs, 'contracts.json'), JSON.stringify(model, null, 1) + '\n');
 
   console.log(`✓ 已初始化 ${target}`);
+  if (parts.length) console.log(`  已将已有的 ${parts.length} 份规则并入 §10 自定义区（原文件备份为 .bak）`);
   console.log('  AGENTS.md            ← 改三处：工程路径 / 分支目录 / 命令入口');
   console.log('  docs/contracts.json  ← 契约唯一来源');
   console.log('  docs/CONTRACTS.md    ← 由它生成，不手改');
