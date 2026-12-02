@@ -1,9 +1,22 @@
 {
   "name": "luna-cli",
-  "version": "0.3.0",
-  "private": true,
+  "version": "0.4.0",
+  "description": "AI agent 协作标准：契约、闸门、查询与派活工具",
+  "license": "MIT",
   "type": "module",
   "bin": { "luna": "bin/luna.mjs" },
+  "files": [
+    "bin",
+    "src",
+    "tools",
+    "templates",
+    "examples",
+    "orchestration",
+    "design",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": { "test": "node test/run.mjs" },
   "engines": { "node": ">=16" }
 }

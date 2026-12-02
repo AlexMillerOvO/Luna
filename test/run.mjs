@@ -194,6 +194,25 @@ test('hook 安装后可运行，且能拦下不一致', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('init 生成可立即通过 check 的项目', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-init-'));
+  fs.rmSync(dir, { recursive: true, force: true });
+  const r = run(['init', dir], path.dirname(dir));
+  eq(r.status, 0, 'init');
+  if (!fs.existsSync(path.join(dir, 'docs', 'contracts.json'))) throw new Error('缺 contracts.json');
+  const c = run(['check'], dir);
+  eq(c.status, 0, 'check');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('init 遇到已有 AGENTS.md 时拒绝', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-init2-'));
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# x\n');
+  const r = run(['init', dir], path.dirname(dir));
+  eq(r.status, 2, '退出码');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

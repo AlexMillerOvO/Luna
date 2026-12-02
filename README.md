@@ -36,10 +36,14 @@
 ### 第 1 步 · 装规则
 
 ```bash
-cp agents-luna/AGENTS.md /path/to/project/AGENTS.md   # 已预填，改三处即可
+# 方式一：一键（AGENTS.md + docs 骨架 + contracts.json + 可选 hook）
+node agents-luna/bin/luna.mjs init /path/to/project --git
+
+# 方式二：只要规则
+cp agents-luna/AGENTS.md /path/to/project/AGENTS.md
 ```
 
-改三处默认值：目录边界、目录所有权、命令入口（其余照抄）。
+`init` 之后仍要改三处默认值：目录边界、目录所有权、命令入口（其余照抄）。
 
 **做完的标志**：把这份 `AGENTS.md` 单独交给一个全新 agent（不给历史对话），按 §7 的 12 个问题考它，≥10/12 答对。
 
@@ -193,7 +197,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
 > 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
-> CLI 自带测试：`npm test`（19 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/契约往返）。
+> CLI 自带测试：`npm test`（21 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/契约往返）。
 > 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。
 
 ---
@@ -217,7 +221,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 | orchestration | `orchestration/08_pitfalls.md` | 14 条失效模式 → 开工前怎么防 |
 | orchestration | `orchestration/09_judgment.md` | 收到回报之后怎么判、什么时候停、规则怎么立 |
 | design | `design/index.md` | **设计模块入口**：13 种需求 → 该读哪一篇（只读一篇） |
-| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `hook` / `import` / `gen` |
+| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `hook` / `init` / `import` / `gen` |
 | `src/blocks.mjs` | CONTRACTS.md 与 JSON 的互转模型（round-trip 逐字节一致） |
 | `tools/audit-docs.mjs` | 契约/状态漂移审计 |
 | tools | `templates/` | 派活、回报、CONTRACTS、STATE、TUNING、模块入口 |

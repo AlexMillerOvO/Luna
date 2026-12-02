@@ -8,6 +8,7 @@
 //   luna log add "<title>" [root]    追加一条决策（#L0001 编号）
 //   luna log find <keyword> [root]  检索决策
 //   luna hook [root]                安装 pre-commit 钩子（提交前跑 check）
+//   luna init [dir] [--git]         初始化新项目：AGENTS.md + docs 骨架 + contracts.json
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -43,6 +44,7 @@ function usage() {
   log add "<title>" [root]    append a decision entry
   log find <keyword> [root]   search decisions
   hook [root]                 install pre-commit hook
+  init [dir] [--git]          scaffold a new project
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search markdown
@@ -327,6 +329,69 @@ function cmdPlan(name, root) {
 [END] 骨架已生成，尖括号处必须填完再发`);
 }
 
+// —————————————————————————————————— init
+const MIN_CONTRACTS = (name) => `# CONTRACTS · ${name}
+
+> 接口契约。事件表与模块表是主体；改契约先改 \`docs/contracts.json\` 再跑 \`luna gen\`，不要手改本文件。
+
+## 3. 事件表
+
+| 事件 | 载荷 | 发送方 → 消费方 | 状态 |
+| --- | --- | --- | --- |
+
+## 4. 模块表
+
+> 还没有模块。新增模块时在这里加一节：\`### <name>（D1）\` + 一行工厂签名。
+`;
+
+const MIN_STATE = `# STATE
+
+> 更新者：C0。更新时机：每次集成后。分支只读。
+
+| 模块 | 状态 | 负责 | 最近验收 | 说明 |
+| --- | --- | --- | --- | --- |
+`;
+
+const MIN_TUNING = `# TUNING
+
+> 数值权威表。代码只读 \`tune.js\` / \`specs.js\`，两边同步。
+`;
+
+function cmdInit(dir, opts) {
+  const target = path.resolve(dir || '.');
+  const name = path.basename(target) || 'project';
+  fs.mkdirSync(target, { recursive: true });
+
+  const agents = path.join(target, 'AGENTS.md');
+  if (fs.existsSync(agents) && !opts.force) die(`${agents} 已存在；要覆盖加 --force`, 2);
+  fs.copyFileSync(path.join(STD, 'AGENTS.md'), agents);
+
+  const docs = path.join(target, 'docs');
+  fs.mkdirSync(docs, { recursive: true });
+  const cm = path.join(docs, 'CONTRACTS.md');
+  fs.writeFileSync(cm, MIN_CONTRACTS(name));
+  fs.writeFileSync(path.join(docs, 'STATE.md'), MIN_STATE);
+  fs.writeFileSync(path.join(docs, 'TUNING.md'), MIN_TUNING);
+
+  const model = parse(fs.readFileSync(cm, 'utf8'));
+  fs.writeFileSync(path.join(docs, 'contracts.json'), JSON.stringify(model, null, 1) + '\n');
+
+  console.log(`✓ 已初始化 ${target}`);
+  console.log('  AGENTS.md            ← 改三处：工程路径 / 分支目录 / 命令入口');
+  console.log('  docs/contracts.json  ← 契约唯一来源');
+  console.log('  docs/CONTRACTS.md    ← 由它生成，不手改');
+  console.log('  docs/STATE.md        ← 模块状态表');
+  console.log('  docs/TUNING.md       ← 数值权威表');
+
+  if (opts.git) {
+    const g = spawnSync('git', ['init', '-q'], { cwd: target });
+    if (g.status !== 0) die('git init 失败（安装了 git 吗？）');
+    cmdHook(target);
+    console.log('  .git/hooks/pre-commit ← 提交前跑 luna check');
+  }
+  console.log('[END] 下一步：填 AGENTS.md 三处 → git init → 建 src/ 与第一个模块');
+}
+
 // —————————————————————————————————— hook
 function cmdHook(root) {
   const gitDir = path.join(root, '.git');
@@ -455,6 +520,13 @@ function takeRoot(args) {
 }
 
 if (cmd === 'plan') { const a = rest.slice(); const root = takeRoot(a); cmdPlan(a[0], root); process.exit(0); }
+
+if (cmd === 'init') {
+  const a = rest.filter((x) => !x.startsWith('--'));
+  const opts = { git: rest.includes('--git'), force: rest.includes('--force') };
+  cmdInit(a[0], opts);
+  process.exit(0);
+}
 
 if (cmd === 'hook') { const a = rest.slice(); const root = takeRoot(a); cmdHook(root); process.exit(0); }
 
