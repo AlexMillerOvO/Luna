@@ -423,15 +423,32 @@ function cmdInit(dir, opts) {
 
   const docs = path.join(target, 'docs');
   fs.mkdirSync(docs, { recursive: true });
-  const cm = path.join(docs, 'CONTRACTS.md');
-  fs.writeFileSync(cm, MIN_CONTRACTS(name));
-  fs.writeFileSync(path.join(docs, 'STATE.md'), MIN_STATE);
-  fs.writeFileSync(path.join(docs, 'TUNING.md'), MIN_TUNING);
 
-  const model = parse(fs.readFileSync(cm, 'utf8'));
-  fs.writeFileSync(path.join(docs, 'contracts.json'), JSON.stringify(model, null, 1) + '\n');
+  // 已存在的文档不覆盖（除非 --force）；覆盖前先备份。
+  const kept = [];
+  function put(file, content) {
+    if (fs.existsSync(file)) {
+      if (!opts.force) { kept.push(path.relative(target, file)); return; }
+      fs.copyFileSync(file, file + '.bak');
+    }
+    fs.writeFileSync(file, content);
+  }
+  const cm = path.join(docs, 'CONTRACTS.md');
+  put(cm, MIN_CONTRACTS(name));
+  put(path.join(docs, 'STATE.md'), MIN_STATE);
+  put(path.join(docs, 'TUNING.md'), MIN_TUNING);
+
+  // json 缺失时从现有 md 反推，保证从第一天起两者一致
+  const cj = path.join(docs, 'contracts.json');
+  if (!fs.existsSync(cj) || opts.force) {
+    const model = parse(fs.readFileSync(cm, 'utf8'));
+    fs.writeFileSync(cj, JSON.stringify(model, null, 1) + '\n');
+  } else {
+    kept.push(path.relative(target, cj));
+  }
 
   console.log(`✓ 已初始化 ${target}`);
+  if (kept.length) console.log(`  保留已有文件（未覆盖）：${kept.join(', ')}`);
   if (parts.length) console.log(`  已将已有的 ${parts.length} 份规则并入 §10 自定义区（原文件备份为 .bak）`);
   console.log('  AGENTS.md            ← 改三处：工程路径 / 分支目录 / 命令入口');
   console.log('  docs/contracts.json  ← 契约唯一来源');

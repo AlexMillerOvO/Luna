@@ -227,6 +227,19 @@ test('adapters 默认不覆盖已存在文件', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('init 不覆盖已有 docs，并从现有契约生成 json', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-keep-'));
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  const cm = path.join(dir, 'docs', 'CONTRACTS.md');
+  fs.writeFileSync(cm, '# 我的契约\n\n重要内容\n');
+  const r = run(['init', dir], path.dirname(dir));
+  eq(r.status, 0, '退出码');
+  has(fs.readFileSync(cm, 'utf8'), '重要内容');
+  if (!fs.existsSync(path.join(dir, 'docs', 'contracts.json'))) throw new Error('未生成 contracts.json');
+  eq(run(['check'], dir).status, 0, 'check');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('init 把已有的 AGENTS.md / CLAUDE.md 并入自定义区', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-init2-'));
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# 我的规则\n');
