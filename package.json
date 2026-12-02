@@ -4,7 +4,9 @@
   "description": "AI agent 协作标准：契约、闸门、查询与派活工具",
   "license": "MIT",
   "type": "module",
-  "bin": { "luna": "bin/luna.mjs" },
+  "bin": {
+    "luna": "bin/luna.mjs"
+  },
   "files": [
     "bin",
     "src",
@@ -15,8 +17,13 @@
     "design",
     "AGENTS.md",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CLI.md"
   ],
-  "scripts": { "test": "node test/run.mjs" },
-  "engines": { "node": ">=16" }
+  "scripts": {
+    "test": "node test/run.mjs"
+  },
+  "engines": {
+    "node": ">=16"
+  }
 }

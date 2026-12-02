@@ -118,3 +118,61 @@ export function eventIndex(model) {
   }
   return out;
 }
+
+/** 校验模型形状；返回 { ok, errors[] }。不依赖任何 schema 库。 */
+export function validate(model) {
+  const errs = [];
+  if (!model || typeof model !== 'object') return { ok: false, errors: ['根不是对象'] };
+  if (model.version !== 1) errs.push(`version 应为 1，实际 ${JSON.stringify(model.version)}`);
+  if (!Array.isArray(model.blocks)) return { ok: false, errors: ['blocks 不是数组'] };
+
+  const eventNames = new Set();
+  const moduleNames = new Set();
+  const KINDS = new Set(['ctx', 'url', 'events', 'stubs', 'table']);
+
+  model.blocks.forEach((b, i) => {
+    const at = `块 ${i}`;
+    if (!b || typeof b !== 'object') { errs.push(`${at} 不是对象`); return; }
+    if (b.type === 'raw') {
+      if (!Array.isArray(b.lines)) errs.push(`${at} raw.lines 不是数组`);
+      return;
+    }
+    if (b.type === 'module') {
+      if (typeof b.title !== 'string' || !b.title.trim()) errs.push(`${at} module 缺 title`);
+      if (!Array.isArray(b.lines)) errs.push(`${at} module.lines 不是数组`);
+      if (b.title) {
+        const name = b.title.split('（')[0].trim();
+        if (moduleNames.has(name)) errs.push(`${at} 模块重名：${name}`);
+        moduleNames.add(name);
+      }
+      return;
+    }
+    if (b.type === 'table') {
+      if (!KINDS.has(b.kind)) errs.push(`${at} 未知 kind：${b.kind}`);
+      if (!Array.isArray(b.head) || b.head.length !== 2) errs.push(`${at} table.head 必须是「表头 + 分隔行」两行`);
+      if (!Array.isArray(b.rows)) { errs.push(`${at} table.rows 不是数组`); return; }
+      b.rows.forEach((r, j) => {
+        if (!r || !Array.isArray(r.cells)) errs.push(`${at} 第 ${j} 行缺 cells`);
+        if (!r || typeof r.raw !== 'string') errs.push(`${at} 第 ${j} 行缺 raw`);
+        if (b.kind === 'events' && r && Array.isArray(r.cells) && r.cells.length < 4) {
+          errs.push(`${at} 事件行 ${j} 只有 ${r.cells.length} 列（应为 4）`);
+        }
+        if (b.kind === 'stubs' && r && Array.isArray(r.cells) && r.cells.length < 2) {
+          errs.push(`${at} 桩行 ${j} 只有 ${r.cells.length} 列（应为 2）`);
+        }
+      });
+      if (b.kind === 'events') {
+        for (const r of b.rows) {
+          const name = (r.cells?.[0] || '').replace(/`/g, '').trim();
+          if (!name) continue;
+          if (eventNames.has(name)) errs.push(`${at} 事件重名：${name}`);
+          eventNames.add(name);
+        }
+      }
+      return;
+    }
+    errs.push(`${at} 未知 type：${b.type}`);
+  });
+
+  return { ok: errs.length === 0, errors: errs.slice(0, 10) };
+}

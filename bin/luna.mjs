@@ -24,13 +24,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse, render, eventIndex } from '../src/blocks.mjs';
+import { parse, render, eventIndex, validate } from '../src/blocks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
 const ROOT = process.cwd();
 
-const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots']);
+const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots',
+  '.next', 'out', 'target', 'coverage', 'vendor', '.venv', 'tmp', 'logs']);
 
 function die(msg, code = 1) {
   console.error(`✗ ${msg}`);
@@ -49,7 +50,7 @@ function usage() {
   adapters [root] [--force]   write agent adapter files
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
-  find <keyword> [root]       search markdown
+  find <keyword> [root]       search docs (**--all** = whole repo, **--max=N**)
   get event:<name> [root]     event contract
   get module:<name> [root]    module contract
   rules [root]                hard rules`);
@@ -79,6 +80,8 @@ function checkGenerated(root) {
   let model;
   try { model = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); }
   catch (e) { return { ok: false, error: `contracts.json 解析失败：${e.message}` }; }
+  const v = validate(model);
+  if (!v.ok) return { ok: false, error: `contracts.json 结构不合法：${v.errors[0]}`, errors: v.errors };
   const expected = render(model);
   const actual = fs.readFileSync(mdPath, 'utf8');
   if (expected === actual) return { ok: true };
@@ -166,29 +169,53 @@ function cmdStatus(root) {
 }
 
 // —————————————————————————————————— find
-function cmdFind(kw, root) {
+// 默认只扫"文档区"：根目录 *.md + docs/ + orchestration/ + design/。
+// 加 --all 才扫全仓；--max 控制命中上限。
+function cmdFind(kw, root, opts) {
   if (!kw) { usage(); process.exit(2); }
+  const max = opts.max || 15;
+  let files;
+  if (opts.all) {
+    files = walk(root);
+  } else {
+    files = [];
+    for (const name of fs.readdirSync(root)) {
+      const p = path.join(root, name);
+      const st = fs.statSync(p);
+      if (st.isFile() && name.endsWith('.md')) files.push(p);
+      else if (st.isDirectory() && ['docs', 'orchestration', 'design'].includes(name)) walk(p, files);
+    }
+  }
   const hits = [];
-  for (const f of walk(root)) {
+  for (const f of files) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].includes(kw)) {
-        hits.push({ f: path.relative(root, f), n: i + 1, t: lines[i].trim().slice(0, 70) });
-        if (hits.length >= 15) break;
+        hits.push(`${path.relative(root, f)}:${i + 1}  ${lines[i].trim().slice(0, 70)}`);
+        if (hits.length >= max) break;
       }
     }
-    if (hits.length >= 15) break;
+    if (hits.length >= max) break;
   }
-  if (!hits.length) { console.log(`无命中：${kw}`); console.log('[END]'); process.exit(1); }
-  for (const h of hits) console.log(`${h.f}:${h.n}  ${h.t}`);
-  console.log(`[END] ${hits.length} 条（最多 15）`);
+  if (!hits.length) {
+    console.log(`无命中：${kw}${opts.all ? '' : '（默认只查文档区，加 --all 扫全仓）'}`);
+    console.log('[END]');
+    process.exit(1);
+  }
+  hits.forEach((h) => console.log(h));
+  console.log(`[END] ${hits.length} 条${hits.length >= max ? `（已达上限 ${max}）` : ''}`);
 }
 
 // —————————————————————————————————— get
 function loadModel(root) {
   const p = path.join(root, 'docs', 'contracts.json');
   if (!fs.existsSync(p)) return null;
-  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
+  try {
+    const m = JSON.parse(fs.readFileSync(p, 'utf8'));
+    const v = validate(m);
+    if (!v.ok) { console.error(`! contracts.json 结构不合法，回退 md：${v.errors[0]}`); return null; }
+    return m;
+  } catch { return null; }
 }
 
 function readContracts(root) {
@@ -462,10 +489,14 @@ function cmdInit(dir, opts) {
   }
 
   if (opts.git) {
-    const g = spawnSync('git', ['init', '-q'], { cwd: target });
-    if (g.status !== 0) die('git init 失败（安装了 git 吗？）');
-    cmdHook(target);
-    console.log('  .git/hooks/pre-commit ← 提交前跑 luna check');
+    const probe = spawnSync('git', ['--version']);
+    if (probe.status !== 0) {
+      console.log('! 未检测到 git，跳过仓库初始化与钩子（装好 git 后再跑 luna hook）');
+    } else {
+      const g = spawnSync('git', ['init', '-q'], { cwd: target });
+      if (g.status !== 0) console.log('! git init 失败，跳过钩子');
+      else { cmdHook(target); console.log('  .git/hooks/pre-commit ← 提交前跑 luna check'); }
+    }
   }
   console.log('[END] 下一步：填 AGENTS.md 三处 → git init → 建 src/ 与第一个模块');
 }
@@ -581,6 +612,11 @@ function cmdImport(inFile, outFile) {
 function cmdGen(inFile, outFile) {
   if (!inFile) { usage(); process.exit(2); }
   const model = JSON.parse(fs.readFileSync(inFile, 'utf8'));
+  const v = validate(model);
+  if (!v.ok) {
+    v.errors.forEach((e) => console.error(`✗ ${e}`));
+    die(`${inFile} 结构不合法，未生成`);
+  }
   const md = render(model);
   if (outFile) { fs.writeFileSync(outFile, md); console.log(`✓ ${outFile}`); }
   else process.stdout.write(md);
@@ -638,7 +674,14 @@ const rootArg = last && fs.existsSync(last) && fs.statSync(last).isDirectory()
 if (cmd === 'check') cmdCheck(rootArg, flags.includes('--json'));
 else if (cmd === 'status') cmdStatus(rootArg);
 else if (cmd === 'rules') cmdRules(rootArg);
-else if (cmd === 'find') cmdFind(rest[0], rootArg);
+else if (cmd === 'find') {
+  const flags = rest.filter((x) => x.startsWith('--'));
+  const maxArg = flags.find((x) => x.startsWith('--max='));
+  cmdFind(rest.find((x) => !x.startsWith('--')), rootArg, {
+    all: flags.includes('--all'),
+    max: maxArg ? Number(maxArg.split('=')[1]) || 15 : 15,
+  });
+}
 else if (cmd === 'get') {
   const sel = rest[0] || '';
   const m = sel.match(/^(event|module):(.+)$/);

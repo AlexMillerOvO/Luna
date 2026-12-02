@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: CLI 测试
+        run: npm test
+
+      - name: 标准自检
+        run: node bin/luna.mjs check .
+
+      - name: 项目模式闸门（fixture）
+        run: node bin/luna.mjs check test/fixtures/ok
+
+      - name: 契约往返逐字节一致
+        run: |
+          node bin/luna.mjs import test/fixtures/contracts/sample.md /tmp/c.json
+          node bin/luna.mjs gen /tmp/c.json /tmp/c.md
+          diff test/fixtures/contracts/sample.md /tmp/c.md

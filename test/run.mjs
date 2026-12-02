@@ -255,6 +255,37 @@ test('init 把已有的 AGENTS.md / CLAUDE.md 并入自定义区', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('find --max 限制命中条数', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-find-'));
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'docs', 'a.md'), 'ping\nping\nping\n');
+  const r = run(['find', 'ping', dir, '--max=2'], dir);
+  eq(r.status, 0, '退出码');
+  const lines = r.stdout.trim().split('\n').filter((l) => l.includes(':'));
+  if (lines.length > 2) throw new Error(`命中 ${lines.length} 条，超过 --max=2`);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('contracts.json 结构不合法时 check 报红', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-bad-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'docs', 'contracts.json'), '{"version":1,"blocks":"坏"}');
+  const r = run(['check'], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, '结构不合法');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('gen 拒绝结构不合法的 json', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-bad2-'));
+  const j = path.join(dir, 'bad.json');
+  fs.writeFileSync(j, '{"version":1,"blocks":{}}');
+  const r = run(['gen', j, path.join(dir, 'out.md')]);
+  eq(r.status, 1, '退出码');
+  if (fs.existsSync(path.join(dir, 'out.md'))) throw new Error('不应生成文件');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

@@ -1,0 +1,147 @@
+# CLI · 命令参考
+
+> 面向“要查、要判、要装”的日常使用。规则本身在 `AGENTS.md`，这篇只讲命令边界。
+> 所有命令：退出码 `0` 正常、`1` 未找到或闸门未过、`2` 用法错误。输出以 `[END]` 结尾，看到即止。
+
+## 通用约定
+
+- **根目录**：命令接受一个可选的路径参数；不传就用当前目录。`check` / `status` / `plan` / `rules` 会自动向上找 `AGENTS.md`。
+- **安装形态**：`npx luna` / 全局 `luna` / 直接 `node bin/luna.mjs`，三种等价。
+- **只读**：除 `init` / `adapters` / `hook` / `log add` / `gen` / `import` 外，其余命令不写任何文件。
+
+## check —— 跑闸门
+
+```bash
+luna check [root]
+luna check --json [root]
+```
+
+自动判别两种模式：
+
+| 项目里有什么 | 走哪条 | 说明 |
+| --- | --- | --- |
+| `docs/CONTRACTS.md` | `tools/audit-docs.mjs` | 查事件、模块表、跨组依赖 |
+| 只有标准目录（`tools/selfcheck.sh`） | `selfcheck.sh` | 查编号、结构、引用、裸编号、索引 |
+| 两者都没有 | 直接 `exit 2` | 防止在无关目录误跑 |
+
+有 `docs/contracts.json` 时，额外比对 `CONTRACTS.md` 是否等于 `gen(json)` 的输出；不一致报红并指出首个差异行。
+
+**注意**：标准目录模式调用 `selfcheck.sh`，需要 bash（Windows 需 WSL 或 Git Bash）。
+
+`--json` 输出：
+
+```json
+{ "pass": true, "code": 0, "mode": "project", "root": ".", "contracts": "ok|skipped|错误信息", "failures": [] }
+```
+
+`failures` 最多 10 条，只收 `✗` 开头的行。
+
+## status —— 模块状态
+
+```bash
+luna status [root]
+```
+
+读 `docs/STATE.md` 的「模块 / 状态 / 负责 / 最近验收」表，输出前 20 行 + 状态统计。表头必须是 `| 模块 | 状态 |`。
+
+## plan —— 派活包骨架
+
+```bash
+luna plan <module> [root]
+```
+
+从 `contracts.json`（或 `CONTRACTS.md`）取模块签名与分组，从 `STATE.md` 取当前状态与最近验收，生成 8 段派活包，`<待填>` 处需人补。模块不存在时退出 1 并提示用 `find` 查。
+
+`4. 改动范围` 里的目录是猜的（`src/<name>/` 存在才填），否则留占位——宁空不猜。
+
+## log —— 决策编号
+
+```bash
+luna log add "<一句话>" [root]
+luna log find <关键词> [root]
+```
+
+- `add`：编号全局递增（扫 `docs/log/*.md` 与 `docs/LOG.md` 取最大 `#Lxxxx`），写入当月分片，并在 `LOG.md` 追加索引行（仅当索引表头存在）。
+- `find`：先查索引再查分片，最多 10 条。
+- 条目模板里 `- 决策/- 否决/- 影响/- commit` 留 `<待填>`。
+
+## hook —— 提交前闸门
+
+```bash
+luna hook [root]
+```
+
+写入 `.git/hooks/pre-commit`，内容为 `luna check $(git rev-parse --show-toplevel)`。已有钩子先备份成 `pre-commit.pre-luna`，不覆盖备份。不是 git 仓库时 `exit 2`。
+
+## init —— 脚手架
+
+```bash
+luna init [dir] [--git] [--bare] [--force]
+```
+
+生成：`AGENTS.md`（含 §10 自定义区）、`docs/{CONTRACTS.md,contracts.json,STATE.md,TUNING.md}`、五个 agent 入口文件。
+
+| 参数 | 作用 |
+| --- | --- |
+| `--git` | 顺带 `git init` 并装钩子；检测不到 git 时只提示，不失败 |
+| `--bare` | 不写 `CLAUDE.md` / `.cursor` / copilot / windsurf / cline |
+| `--force` | 覆盖已有 docs 与入口文件（覆盖前备份 `.bak`） |
+
+**不覆盖已有文件是默认行为**：已有 `AGENTS.md` / `CLAUDE.md` 会并入 §10，已有 `docs/CONTRACTS.md` 原样保留，并从它生成 `contracts.json`。
+
+## adapters —— 跨 agent 入口
+
+```bash
+luna adapters [root] [--force]
+```
+
+写五个入口：`CLAUDE.md`、`.cursor/rules/luna.mdc`、`.github/copilot-instructions.md`、`.windsurfrules`、`.clinerules`。都只指向 `AGENTS.md`，不复制规则。默认跳过已存在文件。
+
+## import / gen —— 契约互转
+
+```bash
+luna import <CONTRACTS.md> [out.json]
+luna gen <contracts.json> [out.md]
+```
+
+- 模型是“有序块”：`raw`（散文原样）、`table`（事件/桩/ctx/url）、`module`（§4 小节）。
+- 往返逐字节一致；`gen` 前会校验结构，不合法直接拒绝、不写文件。
+- 校验内容：`version`、`blocks` 数组、每块的 `type/kind/head/rows`、事件四列、桩两列、事件与模块重名。
+
+## find —— 检索
+
+```bash
+luna find <关键词> [root] [--all] [--max=N]
+```
+
+| 行为 | 默认 |
+| --- | --- |
+| 范围 | 根目录 `*.md` + `docs/` + `orchestration/` + `design/` |
+| `--all` | 扫全仓（跳过 `.git` `node_modules` `dist` `build` `shots` `.next` `out` `target` `coverage` `vendor` `.venv` `tmp` `logs`） |
+| 命中上限 | 15，`--max=N` 可调 |
+| 无命中 | 退出 1；未加 `--all` 时提示加它 |
+
+只搜 Markdown 文件，不搜代码。
+
+## get —— 单条契约
+
+```bash
+luna get event:<name> [root]
+luna get module:<name> [root]
+```
+
+有 `contracts.json` 走结构化数据（`source` 显示 json），否则回退解析 `CONTRACTS.md`。事件返回 `payload / flow / status`；模块返回标题、签名与补充说明（最多 10 行）。找不到退出 1。
+
+## rules —— 硬规则
+
+```bash
+luna rules [root]
+```
+
+从 `AGENTS.md` 的 §3 / §6 / §7 提取条目，最多 20 条，分「硬规则 / 完成定义 / 契约红线」三组。向上最多找 5 层。
+
+## 已知边界
+
+- 只读 Markdown，不解析代码；跨组依赖检查在 `audit-docs.mjs` 里。
+- 路径与文件名按 POSIX 处理，Windows 建议在 WSL 或 Git Bash 下用。
+- `find` 跳过 `docs/shots/`（截图目录），因为那是证据不是文档。
