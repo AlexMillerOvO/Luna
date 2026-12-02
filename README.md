@@ -33,6 +33,14 @@
 
 前 3 步是搭台子（半小时到一小时），后 2 步是跑通第一轮（一个完整波次）。
 
+### 第 0 步 · 查环境
+
+```bash
+node agents-luna/bin/luna.mjs doctor
+```
+
+缺 node（需 ≥16）或 git 时，按输出里的装法装好再往下。没有 git 只是装不上提交钩子，功能仍可用。
+
 ### 第 1 步 · 装规则
 
 ```bash
@@ -201,7 +209,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 
 > 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
 > CLI 自带测试：`npm test`（27 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/适配/契约往返/结构校验）。
-> 命令边界见 `CLI.md`；CI 在 `.github/workflows/ci.yml`。
+> 命令边界见 `CLI.md`（含 `doctor` 环境检查）；CI 在 `.github/workflows/ci.yml`。
 > 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。
 
 ---

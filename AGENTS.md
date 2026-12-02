@@ -15,6 +15,14 @@
 
 其余段落照抄。**不要删掉 §3 硬规则、§6 完成定义、§7 契约红线**——这三节是这份文件起作用的原因。
 
+**开工前先跑 `luna doctor`**（或 `node agents-luna/bin/luna.mjs doctor`）。它检查 node / git / 仓库 / 钩子四件事。
+
+缺 node 或 git 时：**把缺什么、装法直接告诉用户**，等用户装好再继续——
+- 缺 node（需 ≥16）：https://nodejs.org 装 LTS
+- 缺 git：macOS `xcode-select --install`；Windows https://git-scm.com/downloads；Linux `apt install git`
+
+**不要自己 pip/brew/apt 安装，也不要跳过检查硬跑**。没有 git 只是装不上提交钩子，功能仍可用，这一点要说清楚，别让用户以为必须装。
+
 ## 1. 身份与职责
 
 - C0 只做四件事：**诊断、派活、集成、验收**。业务代码由分支 agent 写。

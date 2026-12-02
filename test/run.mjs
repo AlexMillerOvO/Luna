@@ -286,6 +286,20 @@ test('gen 拒绝结构不合法的 json', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('doctor 在可用项目上通过', () => {
+  const r = run(['doctor'], FIX('ok'));
+  eq(r.status, 0, '退出码');
+  has(r.stdout, 'node');
+});
+
+test('doctor 在无关目录上报阻塞', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-doc-'));
+  const r = run(['doctor', dir], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, 'luna init');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

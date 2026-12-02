@@ -9,6 +9,16 @@
 - **安装形态**：`npx luna` / 全局 `luna` / 直接 `node bin/luna.mjs`，三种等价。
 - **只读**：除 `init` / `adapters` / `hook` / `log add` / `gen` / `import` 外，其余命令不写任何文件。
 
+## doctor —— 环境检查
+
+```bash
+luna doctor [root]
+```
+
+检查四件事并给出装法：node 版本（需 ≥16）、git 是否可用、当前目录是项目/标准、是否有 `.git` 与 pre-commit。缺失项用 `✗` 标出，非阻塞项用 `!` 标出；有 `✗` 时退出 1。
+
+**给 agent 的约定**：开工前先跑这一条；缺 node/git 时把装法转告用户，不要自己安装，也不要跳过检查。
+
 ## check —— 跑闸门
 
 ```bash

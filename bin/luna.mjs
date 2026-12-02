@@ -10,6 +10,7 @@
 //   luna hook [root]                安装 pre-commit 钩子（提交前跑 check）
 //   luna init [dir] [--git]         初始化新项目：AGENTS.md + docs 骨架 + contracts.json
 //   luna adapters [root] [--force]  写入各 agent 工具的入口文件（都指向 AGENTS.md）
+//   luna doctor [root]              检查环境（node / git / 仓库 / 钩子），缺什么给装法
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -48,6 +49,7 @@ function usage() {
   hook [root]                 install pre-commit hook
   init [dir] [--git]          scaffold a new project
   adapters [root] [--force]   write agent adapter files
+  doctor [root]               check environment, print install hints
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search docs (**--all** = whole repo, **--max=N**)
@@ -358,6 +360,48 @@ function cmdPlan(name, root) {
 [END] 骨架已生成，尖括号处必须填完再发`);
 }
 
+// —————————————————————————————————— doctor
+function cmdDoctor(root) {
+  const out = [];
+  let bad = 0;
+
+  const major = Number(process.versions.node.split('.')[0]);
+  if (major >= 16) out.push(`✓ node ${process.versions.node}`);
+  else { bad++; out.push(`✗ node ${process.versions.node} 过低（需 ≥16）→ 装 Node LTS：https://nodejs.org`); }
+
+  const g = spawnSync('git', ['--version'], { encoding: 'utf8' });
+  if (g.status === 0) out.push(`✓ ${g.stdout.trim()}`);
+  else {
+    bad++;
+    out.push('✗ 未检测到 git → macOS: xcode-select --install 或 brew install git');
+    out.push('                  Windows: https://git-scm.com/downloads');
+    out.push('                  Linux: apt install git / dnf install git');
+    out.push('  git 只用于版本控制与提交钩子；没有它能用 luna，但提交前闸门装不上。');
+  }
+
+  const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
+  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.sh'));
+  if (isProject) out.push('✓ 项目模式（docs/CONTRACTS.md）');
+  else if (isStandard) out.push('✓ 标准模式（tools/selfcheck.sh）');
+  else { bad++; out.push('✗ 既不是项目也不是标准目录 → 先 luna init'); }
+
+  if (fs.existsSync(path.join(root, 'docs', 'contracts.json'))) out.push('✓ docs/contracts.json 存在');
+  else if (isProject) out.push('! 没有 docs/contracts.json → luna import docs/CONTRACTS.md docs/contracts.json');
+
+  if (fs.existsSync(path.join(root, '.git'))) {
+    const hook = path.join(root, '.git', 'hooks', 'pre-commit');
+    if (fs.existsSync(hook)) out.push('✓ pre-commit 已安装');
+    else out.push('! 未安装 pre-commit → luna hook');
+  } else {
+    out.push('! 不是 git 仓库 → git init（可选，但装了钩子才有提交前闸门）');
+  }
+
+  out.forEach((l) => console.log(l));
+  const hard = out.filter((l) => l.startsWith('✗')).length;
+  console.log(`[END] ${hard ? `${hard} 项阻塞，先补齐再让 agent 动手` : '环境可用'}`);
+  process.exit(hard ? 1 : 0);
+}
+
 // —————————————————————————————————— adapters
 // 单一来源：规则只写在 AGENTS.md。其余文件只是"入口"，每个工具认不同文件名。
 const ADAPTERS = {
@@ -639,6 +683,12 @@ if (cmd === 'init') {
   const a = rest.filter((x) => !x.startsWith('--'));
   const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
   cmdInit(a[0], opts);
+  process.exit(0);
+}
+
+if (cmd === 'doctor') {
+  const a = rest.filter((x) => !x.startsWith('--'));
+  cmdDoctor(a.length ? path.resolve(a[0]) : ROOT);
   process.exit(0);
 }
 
