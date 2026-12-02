@@ -12,6 +12,7 @@
 //   luna adapters [root] [--force]  写入各 agent 工具的入口文件（都指向 AGENTS.md）
 //   luna doctor [root]              检查环境（node / git / 仓库 / 钩子），缺什么给装法
 //   luna commit [git-commit 参数]   先过闸门再提交；失败即中止，无需钩子
+//   luna migrate <contracts.json>   把旧版 schema 升到当前版本
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -26,7 +27,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse, render, eventIndex, validate } from '../src/blocks.mjs';
+import { parse, render, eventIndex, validate, SCHEMA_VERSION } from '../src/blocks.mjs';
+import { migrate } from '../src/migrations.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
@@ -53,9 +55,10 @@ function usage() {
   adapters [root] [--force]   write agent adapter files
   doctor [root]               check environment, print install hints
   commit [git args]           check then git commit (no hook needed)
+  migrate <contracts.json>    upgrade schema version
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
-  find <keyword> [root]       search docs (**--all** = whole repo, **--max=N**)
+  find <keyword> [root]       search docs; --all = whole repo, --max=N
   get event:<name> [root]     event contract
   get module:<name> [root]    module contract
   rules [root]                hard rules`);
@@ -361,6 +364,24 @@ function cmdPlan(name, root) {
    - 6 段：状态 / 改动清单 / 实测数据（命令原文+退出码）/ 契约变更 / 未解决 / 截图
    - 动工前先复述：验收命令、判据、改哪几个文件
 [END] 骨架已生成，尖括号处必须填完再发`);
+}
+
+// —————————————————————————————————— migrate
+function cmdMigrate(file) {
+  if (!file) { usage(); process.exit(2); }
+  if (!fs.existsSync(file)) die(`找不到 ${file}`, 2);
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const v = raw.version;
+  if (v > SCHEMA_VERSION) die(`文件是 v${v}，本工具只支持到 v${SCHEMA_VERSION}；请升级 luna`, 1);
+  if (v === SCHEMA_VERSION) { console.log(`✓ 已是最新（v${v}）`); console.log('[END]'); return; }
+  let res;
+  try { res = migrate(raw); }
+  catch (e) { die(e.message, 1); }
+  fs.copyFileSync(file, file + '.bak');
+  fs.writeFileSync(file, JSON.stringify(res.model, null, 1) + '\n');
+  res.steps.forEach((x) => console.log(`✓ ${x}`));
+  console.log(`  原文件备份为 ${path.basename(file)}.bak`);
+  console.log('[END]');
 }
 
 // —————————————————————————————————— commit
@@ -708,6 +729,11 @@ if (cmd === 'init') {
   const a = rest.filter((x) => !x.startsWith('--'));
   const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
   cmdInit(a[0], opts);
+  process.exit(0);
+}
+
+if (cmd === 'migrate') {
+  cmdMigrate(rest.find((x) => !x.startsWith('--')));
   process.exit(0);
 }
 

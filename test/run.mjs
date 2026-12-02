@@ -332,6 +332,36 @@ test('commit 在闸门不过时中止', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('migrate 对当前版本返回已最新', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-mg-'));
+  const f = path.join(dir, 'c.json');
+  fs.writeFileSync(f, '{"version":1,"blocks":[]}');
+  const r = run(['migrate', f]);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '已是最新');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('migrate 拒绝更新版本的文件', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-mg2-'));
+  const f = path.join(dir, 'c.json');
+  fs.writeFileSync(f, '{"version":2,"blocks":[]}');
+  const r = run(['migrate', f]);
+  eq(r.status, 1, '退出码');
+  has(r.stdout + r.stderr, '升级 luna');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('migrate 对未知旧版本报错', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-mg3-'));
+  const f = path.join(dir, 'c.json');
+  fs.writeFileSync(f, '{"version":0,"blocks":[]}');
+  const r = run(['migrate', f]);
+  eq(r.status, 1, '退出码');
+  has(r.stdout + r.stderr, '缺少 v0');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

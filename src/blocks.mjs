@@ -8,6 +8,8 @@
 // 设计原则：**能原样保留的就不解析**。解析只用来查询（事件名/发送方/消费方），
 // 渲染只用原始字符串，所以 round-trip 是逐字节相等的。
 
+export const SCHEMA_VERSION = 1;
+
 const isTableLine = (l) => l.trimStart().startsWith('|');
 const isH3 = (l) => /^###\s+/.test(l);
 const isH2 = (l) => /^##\s+\d+\./.test(l);
@@ -123,7 +125,11 @@ export function eventIndex(model) {
 export function validate(model) {
   const errs = [];
   if (!model || typeof model !== 'object') return { ok: false, errors: ['根不是对象'] };
-  if (model.version !== 1) errs.push(`version 应为 1，实际 ${JSON.stringify(model.version)}`);
+  if (model.version !== SCHEMA_VERSION) {
+    errs.push(model.version > SCHEMA_VERSION
+      ? `version ${model.version} 比本工具支持的 ${SCHEMA_VERSION} 更新，请升级 luna`
+      : `version ${JSON.stringify(model.version)} 过旧，运行 luna migrate 升级`);
+  }
   if (!Array.isArray(model.blocks)) return { ok: false, errors: ['blocks 不是数组'] };
 
   const eventNames = new Set();
