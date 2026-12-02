@@ -2,7 +2,8 @@
 // luna —— 标准查询与校验 CLI（零依赖，只用 node 内置模块）
 //
 // usage:
-//   luna check [root]               run gates: project (docs/CONTRACTS.md) -> audit, else selfcheck
+//   luna check [--json] [root]      run gates: project (docs/CONTRACTS.md) -> audit, else selfcheck
+//   luna status [root]              module status table from docs/STATE.md
 //   luna find <keyword> [root]      search markdown, print path:line + first line
 //   luna get event:<name> [root]    one event contract (payload/sender/consumers)
 //   luna get module:<name> [root]   one module contract (signature/stub/gate)
@@ -29,7 +30,8 @@ function die(msg, code = 1) {
 function usage() {
   console.log(`luna <command> [args] [root]
 
-  check [root]                run gates
+  check [--json] [root]       run gates (--json for machine output)
+  status [root]               module status from docs/STATE.md
   find <keyword> [root]       search markdown
   get event:<name> [root]     event contract
   get module:<name> [root]    module contract
@@ -50,16 +52,63 @@ function walk(dir, out = [], depth = 0) {
 }
 
 // —————————————————————————————————— check
-function cmdCheck(root) {
+function cmdCheck(root, asJson) {
   const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
+  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.sh'));
+  if (!isProject && !isStandard) die('既不是项目（缺 docs/CONTRACTS.md），也不是标准目录（缺 tools/selfcheck.sh）', 2);
   const audit = path.join(STD, 'tools', 'audit-docs.mjs');
   const self = path.join(STD, 'tools', 'selfcheck.sh');
-  const r = isProject
-    ? spawnSync(process.execPath, [audit, root], { stdio: 'inherit' })
-    : spawnSync('bash', [self, root], { stdio: 'inherit' });
+  const bin = isProject ? process.execPath : 'bash';
+  const args = isProject ? [audit, root] : [self, root];
+
+  if (!asJson) {
+    const r = spawnSync(bin, args, { stdio: 'inherit' });
+    if (r.error) die(r.error.message);
+    console.log('[END]');
+    process.exit(r.status ?? 1);
+  }
+
+  const r = spawnSync(bin, args, { encoding: 'utf8' });
   if (r.error) die(r.error.message);
-  console.log('[END]');
+  const strip = (x) => (x || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const text = strip((r.stdout || '') + (r.stderr || ''));
+  const failures = text.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('✗')).slice(0, 10);
+  console.log(JSON.stringify({
+    pass: r.status === 0,
+    code: r.status,
+    mode: isProject ? 'project' : 'standard',
+    root: path.relative(ROOT, root) || '.',
+    failures,
+  }, null, 2));
   process.exit(r.status ?? 1);
+}
+
+// —————————————————————————————————— status
+function cmdStatus(root) {
+  const p = path.join(root, 'docs', 'STATE.md');
+  if (!fs.existsSync(p)) die('找不到 docs/STATE.md（请在项目根执行）');
+  const lines = fs.readFileSync(p, 'utf8').split('\n');
+  const hi = lines.findIndex((l) => /^\|\s*模块\s*\|/.test(l) && l.includes('状态'));
+  if (hi < 0) die('STATE.md 里找不到「模块 | 状态 | ...」表');
+  const rows = [];
+  for (let i = hi + 2; i < lines.length; i++) {
+    if (!lines[i].trim().startsWith('|')) break;
+    const cells = lines[i].split('|').slice(1, -1).map((x) => x.trim());
+    if (cells.length >= 2 && cells[0]) rows.push(cells);
+  }
+  if (!rows.length) die('状态表没有数据行');
+
+  const head = ['模块', '状态', '负责', '最近验收'];
+  const w = head.map((h, i) => Math.min(30, Math.max(h.length * 2, ...rows.map((r) => (r[i] || '-').length))));
+  const pad = (t, n) => t + ' '.repeat(Math.max(0, n - t.length));
+  console.log(head.map((h, i) => pad(h, w[i])).join('  '));
+  for (const r of rows.slice(0, 20)) {
+    console.log([0, 1, 2, 3].map((i) => pad((r[i] || '-').slice(0, 30), w[i])).join('  '));
+  }
+  if (rows.length > 20) console.log(`... 另有 ${rows.length - 20} 行`);
+  const count = {};
+  for (const r of rows) count[r[1]] = (count[r[1]] || 0) + 1;
+  console.log(`[END] ${rows.length} 个模块：` + Object.entries(count).map(([k, v]) => `${k} ${v}`).join(' / '));
 }
 
 // —————————————————————————————————— find
@@ -145,10 +194,14 @@ function cmdRules(root) {
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') { usage(); process.exit(0); }
 
-const rootArg = rest.length && fs.existsSync(rest[rest.length - 1]) && fs.statSync(rest[rest.length - 1]).isDirectory()
-  ? path.resolve(rest.pop()) : ROOT;
+const flags = rest.filter((a) => a.startsWith('--'));
+const positional = rest.filter((a) => !a.startsWith('--'));
+const last = positional[positional.length - 1];
+const rootArg = last && fs.existsSync(last) && fs.statSync(last).isDirectory()
+  ? path.resolve(positional.pop()) : ROOT;
 
-if (cmd === 'check') cmdCheck(rootArg);
+if (cmd === 'check') cmdCheck(rootArg, flags.includes('--json'));
+else if (cmd === 'status') cmdStatus(rootArg);
 else if (cmd === 'rules') cmdRules(rootArg);
 else if (cmd === 'find') cmdFind(rest[0], rootArg);
 else if (cmd === 'get') {

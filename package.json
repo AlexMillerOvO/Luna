@@ -1,0 +1,9 @@
+{
+  "name": "luna-cli",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "bin": { "luna": "bin/luna.mjs" },
+  "scripts": { "test": "node test/run.mjs" },
+  "engines": { "node": ">=16" }
+}
