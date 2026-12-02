@@ -210,7 +210,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
 > 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.mjs` 或项目侧 `audit-docs`，exit 0 才算过）。
-> CLI 自带测试：`npm test`（27 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/适配/契约往返/结构校验）。
+> CLI 自带测试：`npm test`（31 个 fixture 用例，覆盖闸门/查询/派活/log/提交/钩子/init/适配/契约往返/结构校验）。
 > 命令边界见 `CLI.md`（含 `doctor` 环境检查）；CI 在 `.github/workflows/ci.yml`。
 > 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。
 
@@ -236,7 +236,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 | orchestration | `orchestration/09_judgment.md` | 收到回报之后怎么判、什么时候停、规则怎么立 |
 | design | `design/index.md` | **设计模块入口**：13 种需求 → 该读哪一篇（只读一篇） |
 | tools | `CLI.md` | 命令参考：每个命令的参数、边界、退出码、已知限制 |
-| `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `hook` / `init` / `adapters` / `import` / `gen` |
+| `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `commit` / `hook` / `init` / `adapters` / `import` / `gen` |
 | `src/blocks.mjs` | CONTRACTS.md 与 JSON 的互转模型（round-trip 逐字节一致） |
 | `tools/audit-docs.mjs` | 契约/状态漂移审计 |
 | tools | `templates/` | 派活、回报、CONTRACTS、STATE、TUNING、模块入口 |
