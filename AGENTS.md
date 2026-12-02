@@ -38,7 +38,7 @@
 
 ## 3. 三条硬规则
 
-1. **git 单写者**：只有总控执行 git 写操作；分支不 add/commit/checkout/reset/push。
+1. **git 单写者**：只有总控执行 git 写操作；分支不 add/commit/checkout/reset/push。总控提交用 `luna commit`（先过闸门再提交），不要裸跑 `git commit`。
 2. **目录白名单**：每个 agent 只写自己名下目录；跨目录只读。
 3. **完成要有机器证据**：命令原文 + 退出码 + 关键数字；没有证据按未完成处理。
 

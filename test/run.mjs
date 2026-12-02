@@ -303,6 +303,35 @@ test('doctor 在无关目录上报阻塞', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('commit 通过时生成提交', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-cm-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  spawnSync('git', ['config', 'user.email', 't@t'], { cwd: dir });
+  spawnSync('git', ['config', 'user.name', 't'], { cwd: dir });
+  const r = run(['commit', '--all', '-m', 'first'], dir);
+  eq(r.status, 0, '退出码');
+  const log = spawnSync('git', ['log', '--oneline'], { cwd: dir, encoding: 'utf8' });
+  has(log.stdout, 'first');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('commit 在闸门不过时中止', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-cm2-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: dir });
+  spawnSync('git', ['config', 'user.email', 't@t'], { cwd: dir });
+  spawnSync('git', ['config', 'user.name', 't'], { cwd: dir });
+  eq(run(['commit', '--all', '-m', 'first'], dir).status, 0, '第一次提交');
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  fs.appendFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), '\n手改\n');
+  const r = run(['commit', '--all', '-m', 'second'], dir);
+  eq(r.status, 1, '退出码');
+  const log = spawnSync('git', ['log', '--oneline'], { cwd: dir, encoding: 'utf8' });
+  if (log.stdout.includes('second')) throw new Error('不该产生第二次提交');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

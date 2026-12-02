@@ -11,6 +11,7 @@
 //   luna init [dir] [--git]         初始化新项目：AGENTS.md + docs 骨架 + contracts.json
 //   luna adapters [root] [--force]  写入各 agent 工具的入口文件（都指向 AGENTS.md）
 //   luna doctor [root]              检查环境（node / git / 仓库 / 钩子），缺什么给装法
+//   luna commit [git-commit 参数]   先过闸门再提交；失败即中止，无需钩子
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -51,6 +52,7 @@ function usage() {
   init [dir] [--git]          scaffold a new project
   adapters [root] [--force]   write agent adapter files
   doctor [root]               check environment, print install hints
+  commit [git args]           check then git commit (no hook needed)
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search docs (**--all** = whole repo, **--max=N**)
@@ -359,6 +361,28 @@ function cmdPlan(name, root) {
    - 6 段：状态 / 改动清单 / 实测数据（命令原文+退出码）/ 契约变更 / 未解决 / 截图
    - 动工前先复述：验收命令、判据、改哪几个文件
 [END] 骨架已生成，尖括号处必须填完再发`);
+}
+
+// —————————————————————————————————— commit
+// 把"闸门"放进"提交"这个动作里，而不是 git 的回调里：
+// 不依赖 shell、不依赖可执行位、不依赖用户记不记得装钩子。
+function cmdCommit(args, root) {
+  if (!fs.existsSync(path.join(root, '.git'))) die(`${root} 不是 git 仓库`, 2);
+  const addAll = args.includes('--all');
+  const rest = args.filter((x) => x !== '--all');
+  if (addAll) {
+    const a = spawnSync('git', ['add', '-A'], { cwd: root, stdio: 'inherit' });
+    if (a.status !== 0) die('git add -A 失败');
+  }
+  const r = spawnSync(process.execPath, [path.join(STD, 'bin', 'luna.mjs'), 'check', root], { stdio: 'inherit' });
+  if (r.status !== 0) {
+    console.log('');
+    console.log('✗ 闸门未过，已中止提交。修好后重试；确要跳过用 `git commit --no-verify`（后果自负）。');
+    process.exit(1);
+  }
+  const g = spawnSync('git', ['commit', ...rest], { cwd: root, stdio: 'inherit' });
+  if (g.error) die(`git commit 失败：${g.error.message}`);
+  process.exit(g.status ?? 1);
 }
 
 // —————————————————————————————————— doctor
@@ -684,6 +708,12 @@ if (cmd === 'init') {
   const a = rest.filter((x) => !x.startsWith('--'));
   const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
   cmdInit(a[0], opts);
+  process.exit(0);
+}
+
+if (cmd === 'commit') {
+  const a = rest.slice();
+  cmdCommit(a, ROOT);
   process.exit(0);
 }
 

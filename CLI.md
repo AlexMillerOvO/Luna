@@ -9,6 +9,16 @@
 - **安装形态**：`npx luna` / 全局 `luna` / 直接 `node bin/luna.mjs`，三种等价。
 - **只读**：除 `init` / `adapters` / `hook` / `log add` / `gen` / `import` 外，其余命令不写任何文件。
 
+## commit —— 先过闸门再提交
+
+```bash
+luna commit [--all] [git commit 的参数...]
+```
+
+先跑 `check`，通过才执行 `git commit`；不通过直接中止，退出 1。`--all` 是本命令自己的开关，会先 `git add -A`（其余参数原样转给 git commit）。
+
+**为什么不用钩子**：钩子依赖 shell、可执行位和用户是否装过，Windows 上还容易被 CRLF 或权限问题静默跳过。把闸门放进"提交"这个动作里，平台无关、不会静默失效。钩子仍可用（团队场景），但不是必需。
+
 ## doctor —— 环境检查
 
 ```bash
