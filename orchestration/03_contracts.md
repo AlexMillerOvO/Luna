@@ -141,14 +141,17 @@ boot 装配顺序、主循环 tick 顺序。这两条是隐式契约里最容易
 ① 分支在回报第 5 段提出需求
 ② C0 判断：要不要改契约
    ├─ 不要 → 直接派活
-   └─ 要   → ③ C0 先改 CONTRACTS.md
-             ④ C0 同步改 stubs.js
-             ⑤ 记一条 docs/LOG.md（日期 / 变更 / 拍板人）
-             ⑥ 再派活，派活包第 5 段写明"契约已变更"
-⑦ C0 集成时跑 audit-docs，确认文档与代码一致
+   └─ 要   → ③ C0 改 docs/contracts.json（唯一来源）
+             ④ C0 跑 luna gen 重新生成 CONTRACTS.md
+             ⑤ C0 同步改 stubs.js
+             ⑥ 记一条决策（luna log add）
+             ⑦ 再派活，派活包第 5 段写明"契约已变更"
+⑧ C0 集成时跑 luna check，确认三层一致
 ```
 
 **顺序不能反**：先改代码后补文档，就会出现"文档写的是上个版本"的漂移，而且没人知道从哪一版开始漂的。
+
+**md 是生成物，不手改**。`check` 会比较 `CONTRACTS.md` 与 `gen(contracts.json)` 的输出，不一致直接报红。
 
 ---
 

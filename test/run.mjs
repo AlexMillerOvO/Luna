@@ -132,6 +132,68 @@ test('md 被手改后 check 报红', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('有 contracts.json 时 get 走 schema 路径', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-get-'));
+  fs.cpSync(path.join(HERE, 'fixtures', 'ok'), dir, { recursive: true });
+  eq(run(['import', path.join(dir, 'docs', 'CONTRACTS.md'), path.join(dir, 'docs', 'contracts.json')]).status, 0, 'import');
+  const r = run(['get', 'event:ping'], dir);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, 'contracts.json');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('json 与 md 不一致时以 json 为准', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-src-'));
+  fs.cpSync(path.join(HERE, 'fixtures', 'ok'), dir, { recursive: true });
+  const jp = path.join(dir, 'docs', 'contracts.json');
+  eq(run(['import', path.join(dir, 'docs', 'CONTRACTS.md'), jp]).status, 0, 'import');
+  const model = JSON.parse(fs.readFileSync(jp, 'utf8'));
+  const ev = model.blocks.find((b) => b.kind === 'events');
+  ev.rows[0].raw = ev.rows[0].raw.replace('`{}`', '`{ x }`');
+  ev.rows[0].cells[1] = '`{ x }`';
+  fs.writeFileSync(jp, JSON.stringify(model));
+  const r = run(['get', 'event:ping'], dir);
+  has(r.stdout, '{ x }');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('plan 生成 8 段骨架并带上模块状态', () => {
+  const r = run(['plan', 'a', FIX('ok')]);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '1. 任务 ID');
+  has(r.stdout, '8. 回报要求');
+  has(r.stdout, 'done');
+});
+
+test('log add 递增编号并可检索', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-log-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['log', 'add', '第一条决策', dir]).status, 0, 'add1');
+  eq(run(['log', 'add', '第二条决策', dir]).status, 0, 'add2');
+  has(fs.readFileSync(path.join(dir, 'docs', 'LOG.md'), 'utf8'), '#L0002');
+  const r = run(['log', 'find', '第一条', dir]);
+  eq(r.status, 0, 'find');
+  has(r.stdout, '#L0001');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('hook 安装后可运行，且能拦下不一致', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-hook-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  const g = spawnSync('git', ['init', '-q'], { cwd: dir });
+  if (g.status !== 0) throw new Error('git init 失败');
+  eq(run(['hook', '.', ], dir).status, 0, 'hook install');
+  const hook = path.join(dir, '.git', 'hooks', 'pre-commit');
+  if (!fs.existsSync(hook)) throw new Error('钩子未生成');
+  const okRun = spawnSync('sh', [hook], { cwd: dir, encoding: 'utf8' });
+  eq(okRun.status, 0, '钩子首次运行');
+  eq(run(['import', path.join(dir, 'docs', 'CONTRACTS.md'), path.join(dir, 'docs', 'contracts.json')], dir).status, 0, 'import');
+  fs.appendFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), '\n手改\n');
+  const bad = spawnSync('sh', [hook], { cwd: dir, encoding: 'utf8' });
+  eq(bad.status, 1, '钩子拦截');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

@@ -36,7 +36,8 @@
 │   └── bench.mjs             # 性能采样
 ├── docs/
 │   ├── SCOPE.md
-│   ├── CONTRACTS.md
+│   ├── contracts.json        # 契约唯一来源
+│   ├── CONTRACTS.md          # 由 luna gen 生成，不手改
 │   ├── STATE.md
 │   ├── TUNING.md
 │   ├── ART.md

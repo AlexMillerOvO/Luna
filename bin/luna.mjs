@@ -4,6 +4,10 @@
 // usage:
 //   luna check [--json] [root]      run gates: project (docs/CONTRACTS.md) -> audit, else selfcheck
 //   luna status [root]              module status table from docs/STATE.md
+//   luna plan <module> [root]       生成 8 段派活包骨架
+//   luna log add "<title>" [root]    追加一条决策（#L0001 编号）
+//   luna log find <keyword> [root]  检索决策
+//   luna hook [root]                安装 pre-commit 钩子（提交前跑 check）
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -18,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse, render } from '../src/blocks.mjs';
+import { parse, render, eventIndex } from '../src/blocks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
@@ -35,6 +39,10 @@ function usage() {
 
   check [--json] [root]       run gates (--json for machine output)
   status [root]               module status from docs/STATE.md
+  plan <module> [root]        dispatch packet skeleton
+  log add "<title>" [root]    append a decision entry
+  log find <keyword> [root]   search decisions
+  hook [root]                 install pre-commit hook
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search markdown
@@ -173,6 +181,12 @@ function cmdFind(kw, root) {
 }
 
 // —————————————————————————————————— get
+function loadModel(root) {
+  const p = path.join(root, 'docs', 'contracts.json');
+  if (!fs.existsSync(p)) return null;
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; }
+}
+
 function readContracts(root) {
   const p = path.join(root, 'docs', 'CONTRACTS.md');
   if (!fs.existsSync(p)) die(`找不到 ${path.relative(ROOT, p)}（请在项目根执行，或用项目根作为参数）`);
@@ -180,6 +194,18 @@ function readContracts(root) {
 }
 
 function cmdGetEvent(name, root) {
+  const model = loadModel(root);
+  if (model) {
+    const e = eventIndex(model).get(name);
+    if (!e) die(`contracts.json 里没有事件 ${name}（用 luna find ${name} 找最近的名字）`);
+    console.log(`event     ${e.name}`);
+    console.log(`payload   ${e.payload}`);
+    console.log(`flow      ${e.flow}`);
+    console.log(`status    ${e.status}`);
+    console.log(`source    docs/contracts.json`);
+    console.log('[END]');
+    return;
+  }
   const { file, lines } = readContracts(root);
   const re = new RegExp('^\\|\\s*`' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '`\\s*\\|');
   const idx = lines.findIndex((l) => re.test(l));
@@ -194,6 +220,16 @@ function cmdGetEvent(name, root) {
 }
 
 function cmdGetModule(name, root) {
+  const model = loadModel(root);
+  if (model) {
+    const blk = model.blocks.find((b) => b.type === 'module' && new RegExp('^' + name + '($|[（(\\s])').test(b.title));
+    if (!blk) die(`contracts.json 里没有模块 ${name}`);
+    console.log(`module    ${blk.title}`);
+    blk.lines.filter((l) => l.trim()).slice(0, 10).forEach((l) => console.log(l.trim().slice(0, 110)));
+    console.log(`source    docs/contracts.json`);
+    console.log('[END]');
+    return;
+  }
   const { file, lines } = readContracts(root);
   const start = lines.findIndex((l) => new RegExp('^###\\s+' + name + '\\b').test(l));
   if (start < 0) die(`契约里没有模块 ${name}`);
@@ -232,6 +268,163 @@ function cmdRules(root) {
   console.log('[END] 硬规则与完成定义，违反任一条按未完成处理');
 }
 
+// —————————————————————————————————— plan
+function stateRow(root, name) {
+  const p = path.join(root, 'docs', 'STATE.md');
+  if (!fs.existsSync(p)) return null;
+  const lines = fs.readFileSync(p, 'utf8').split('\n');
+  const hi = lines.findIndex((l) => /^\|\s*模块\s*\|/.test(l) && l.includes('状态'));
+  if (hi < 0) return null;
+  for (let i = hi + 2; i < lines.length && lines[i].trim().startsWith('|'); i++) {
+    const c = lines[i].split('|').slice(1, -1).map((x) => x.trim());
+    if (c[0] === name) return { status: c[1] || '-', owner: c[2] || '-', gate: c[3] || '-', note: c[4] || '-' };
+  }
+  return null;
+}
+
+function moduleBlock(root, name) {
+  const model = loadModel(root);
+  if (model) {
+    const b = model.blocks.find((x) => x.type === 'module' && new RegExp('^' + name + '($|[（(\\s])').test(x.title));
+    return b ? { title: b.title, lines: b.lines } : null;
+  }
+  const { lines } = readContracts(root);
+  const i = lines.findIndex((l) => new RegExp('^###\\s+' + name + '\\b').test(l));
+  if (i < 0) return null;
+  const body = [];
+  for (let j = i + 1; j < lines.length && !/^#{2,3}\s/.test(lines[j]); j++) body.push(lines[j]);
+  return { title: lines[i].replace(/^###\s+/, '').trim(), lines: body };
+}
+
+function cmdPlan(name, root) {
+  if (!name) { usage(); process.exit(2); }
+  const blk = moduleBlock(root, name);
+  if (!blk) die(`契约里没有模块 ${name}（用 luna find ${name} 找）`);
+  const st = stateRow(root, name);
+  const group = (blk.title.match(/D\d/) || ['<组>'])[0];
+  const dir = fs.existsSync(path.join(root, 'src', name)) ? `src/${name}/` : '<待填：模块目录>';
+  const gate = st ? st.gate : '<待填>';
+  const status = st ? st.status : '<未知>';
+
+  console.log(`# 派活包 · ${name}
+
+1. 任务 ID：<待填，建议 ${group}-${name}-<日期>>
+2. 目标：<待填：一句话说清行为，不写"优化一下">
+3. 现状与根因：<待填：文件 + 行号>
+4. 改动范围
+   - 可改：${dir}
+   - 只读：src/core/、其他分支目录
+5. 契约影响：<待填：无 / 新增事件 X，载荷 {...}>
+6. 验收
+   - 命令：npm run verify -- --show=${name}
+   - 判据：exit 0 + 截图落 docs/shots/
+   - 当前状态：${status}（最近验收：${gate}）
+7. 禁止项
+   - 不执行 git 写命令；不改 src/core/；不新增依赖；不改别人的数值表
+8. 回报要求
+   - 6 段：状态 / 改动清单 / 实测数据（命令原文+退出码）/ 契约变更 / 未解决 / 截图
+   - 动工前先复述：验收命令、判据、改哪几个文件
+[END] 骨架已生成，尖括号处必须填完再发`);
+}
+
+// —————————————————————————————————— hook
+function cmdHook(root) {
+  const gitDir = path.join(root, '.git');
+  if (!fs.existsSync(gitDir)) die(`${root} 不是 git 仓库（找不到 .git）`, 2);
+  const hooks = path.join(gitDir, 'hooks');
+  fs.mkdirSync(hooks, { recursive: true });
+  const f = path.join(hooks, 'pre-commit');
+  if (fs.existsSync(f)) {
+    const bak = f + '.pre-luna';
+    if (!fs.existsSync(bak)) fs.copyFileSync(f, bak);
+    console.log(`! 已有 pre-commit，已备份到 .git/hooks/pre-commit.pre-luna`);
+  }
+  const script = `#!/bin/sh\n# 由 luna hook 安装：提交前跑闸门，红了不许提交\nROOT=$(git rev-parse --show-toplevel)\nexec node "${path.join(STD, 'bin', 'luna.mjs')}" check "$ROOT"\n`;
+  fs.writeFileSync(f, script);
+  fs.chmodSync(f, 0o755);
+  console.log(`✓ 已安装 .git/hooks/pre-commit → luna check`);
+  console.log('[END]');
+}
+
+// —————————————————————————————————— log
+function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function logFiles(root) {
+  const dir = path.join(root, 'docs', 'log');
+  if (!fs.existsSync(dir)) return { dir, files: [] };
+  return { dir, files: fs.readdirSync(dir).filter((f) => /^\d{4}-\d{2}\.md$/.test(f)).sort() };
+}
+
+function nextId(root) {
+  let max = 0;
+  const { dir, files } = logFiles(root);
+  const all = [...files.map((f) => path.join(dir, f))];
+  const idx = path.join(root, 'docs', 'LOG.md');
+  if (fs.existsSync(idx)) all.push(idx);
+  for (const f of all) {
+    for (const m of fs.readFileSync(f, 'utf8').matchAll(/#L(\d{4,})/g)) max = Math.max(max, Number(m[1]));
+  }
+  return 'L' + String(max + 1).padStart(4, '0');
+}
+
+function cmdLogAdd(title, root) {
+  if (!title) die('缺少标题：luna log add "一句话决策"', 2);
+  const date = today();
+  const id = nextId(root);
+  const month = date.slice(0, 7);
+  const { dir } = logFiles(root);
+  fs.mkdirSync(dir, { recursive: true });
+  const shard = path.join(dir, `${month}.md`);
+  const entry = `## #${id} · ${date} · ${title}
+
+- 决策：<待填>
+- 否决：<待填>
+- 影响：<待填>
+- commit：<待填>
+
+`;
+  const beforeLines = fs.existsSync(shard) ? fs.readFileSync(shard, 'utf8').split('\n').length - 1 : 0;
+  fs.appendFileSync(shard, entry);
+
+  const idx = path.join(root, 'docs', 'LOG.md');
+  const header = '| 编号 | 日期 | 一句话 | 位置 | commit |\n| --- | --- | --- | --- | --- |\n';
+  if (!fs.existsSync(idx)) fs.writeFileSync(idx, `# LOG · 决策索引\n\n${header}`);
+  const text = fs.readFileSync(idx, 'utf8');
+  if (text.includes('| 编号 | 日期 |')) {
+    fs.appendFileSync(idx, `| #${id} | ${date} | ${title} | log/${month}.md:${beforeLines + 1} | <commit> |\n`);
+    console.log(`✓ #${id} 已写入 docs/log/${month}.md，索引已更新`);
+  } else {
+    console.log(`✓ #${id} 已写入 docs/log/${month}.md（LOG.md 不是索引格式，未自动追加）`);
+  }
+  console.log('[END]');
+}
+
+function cmdLogFind(kw, root) {
+  if (!kw) die('缺少关键词', 2);
+  const { dir, files } = logFiles(root);
+  const targets = files.map((f) => path.join(dir, f));
+  const idx = path.join(root, 'docs', 'LOG.md');
+  if (fs.existsSync(idx)) targets.unshift(idx);
+  const hits = [];
+  for (const f of targets) {
+    const lines = fs.readFileSync(f, 'utf8').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].includes(kw)) {
+        hits.push(`${path.relative(root, f)}:${i + 1}  ${lines[i].trim().slice(0, 80)}`);
+        if (hits.length >= 10) break;
+      }
+    }
+    if (hits.length >= 10) break;
+  }
+  if (!hits.length) { console.log(`无命中：${kw}`); console.log('[END]'); process.exit(1); }
+  hits.forEach((h) => console.log(h));
+  console.log(`[END] ${hits.length} 条`);
+}
+
 // —————————————————————————————————— import / gen
 function cmdImport(inFile, outFile) {
   if (!inFile) { usage(); process.exit(2); }
@@ -253,6 +446,26 @@ function cmdGen(inFile, outFile) {
 // —————————————————————————————————— dispatch
 const [cmd, ...rest] = process.argv.slice(2);
 if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') { usage(); process.exit(0); }
+
+// 位置参数里最后一个如果是已存在目录，就当作根目录
+function takeRoot(args) {
+  const last = args[args.length - 1];
+  if (last && fs.existsSync(last) && fs.statSync(last).isDirectory()) return path.resolve(args.pop());
+  return ROOT;
+}
+
+if (cmd === 'plan') { const a = rest.slice(); const root = takeRoot(a); cmdPlan(a[0], root); process.exit(0); }
+
+if (cmd === 'hook') { const a = rest.slice(); const root = takeRoot(a); cmdHook(root); process.exit(0); }
+
+if (cmd === 'log') {
+  const sub = rest[0];
+  const a = rest.slice(1);
+  const root = takeRoot(a);
+  if (sub === 'add') { cmdLogAdd(a[0], root); process.exit(0); }
+  if (sub === 'find') { cmdLogFind(a[0], root); process.exit(0); }
+  usage(); process.exit(2);
+}
 
 if (cmd === 'import' || cmd === 'gen') {
   const [a1, a2] = rest;
