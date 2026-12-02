@@ -206,6 +206,27 @@ test('init 生成可立即通过 check 的项目', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('init 生成五类 agent 入口文件', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-ad-'));
+  fs.rmSync(dir, { recursive: true, force: true });
+  eq(run(['init', dir], path.dirname(dir)).status, 0, 'init');
+  for (const f of ['CLAUDE.md', '.cursor/rules/luna.mdc', '.github/copilot-instructions.md', '.windsurfrules', '.clinerules']) {
+    if (!fs.existsSync(path.join(dir, f))) throw new Error(`缺 ${f}`);
+  }
+  has(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), '@AGENTS.md');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('adapters 默认不覆盖已存在文件', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-ad2-'));
+  fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# x\n');
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# 用户自己写的\n');
+  const r = run(['adapters', dir], dir);
+  eq(r.status, 0, '退出码');
+  has(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8'), '用户自己写的');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('init 把已有的 AGENTS.md / CLAUDE.md 并入自定义区', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-init2-'));
   fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# 我的规则\n');

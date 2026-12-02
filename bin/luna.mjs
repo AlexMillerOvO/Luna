@@ -9,6 +9,7 @@
 //   luna log find <keyword> [root]  检索决策
 //   luna hook [root]                安装 pre-commit 钩子（提交前跑 check）
 //   luna init [dir] [--git]         初始化新项目：AGENTS.md + docs 骨架 + contracts.json
+//   luna adapters [root] [--force]  写入各 agent 工具的入口文件（都指向 AGENTS.md）
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -45,6 +46,7 @@ function usage() {
   log find <keyword> [root]   search decisions
   hook [root]                 install pre-commit hook
   init [dir] [--git]          scaffold a new project
+  adapters [root] [--force]   write agent adapter files
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search markdown
@@ -329,6 +331,46 @@ function cmdPlan(name, root) {
 [END] 骨架已生成，尖括号处必须填完再发`);
 }
 
+// —————————————————————————————————— adapters
+// 单一来源：规则只写在 AGENTS.md。其余文件只是"入口"，每个工具认不同文件名。
+const ADAPTERS = {
+  'CLAUDE.md': '@AGENTS.md\n',
+  '.cursor/rules/luna.mdc': `---
+description: Luna 项目规则入口
+alwaysApply: true
+---
+
+本仓库的唯一规则来源是根目录 \`AGENTS.md\`。开始任何工作前先完整读取它，并按其中的目录边界、完成定义、契约红线执行。本文件只是入口，不含规则。
+`,
+  '.github/copilot-instructions.md': `# 项目规则
+
+本仓库的唯一规则来源是根目录 \`AGENTS.md\`。开始任何工作前先完整读取它，并按其中的目录边界、完成定义、契约红线执行。本文件只是入口，不含规则。
+`,
+  '.windsurfrules': `本仓库的唯一规则来源是根目录 AGENTS.md。开始任何工作前先完整读取它，并按其中的目录边界、完成定义、契约红线执行。本文件只是入口，不含规则。
+`,
+  '.clinerules': `本仓库的唯一规则来源是根目录 AGENTS.md。开始任何工作前先完整读取它，并按其中的目录边界、完成定义、契约红线执行。本文件只是入口，不含规则。
+`,
+};
+
+function writeAdapters(root, force) {
+  let n = 0, skipped = 0;
+  for (const [rel, content] of Object.entries(ADAPTERS)) {
+    const f = path.join(root, rel);
+    if (fs.existsSync(f) && !force) { skipped++; continue; }
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, content);
+    n++;
+  }
+  return { n, skipped };
+}
+
+function cmdAdapters(root, force) {
+  if (!fs.existsSync(path.join(root, 'AGENTS.md'))) die(`${root} 下没有 AGENTS.md；先 luna init 或手放一份`, 2);
+  const { n, skipped } = writeAdapters(root, force);
+  console.log(`✓ 写入 ${n} 个适配文件，跳过 ${skipped} 个已存在的（加 --force 覆盖）`);
+  console.log('[END]');
+}
+
 // —————————————————————————————————— init
 const MIN_CONTRACTS = (name) => `# CONTRACTS · ${name}
 
@@ -396,6 +438,11 @@ function cmdInit(dir, opts) {
   console.log('  docs/CONTRACTS.md    ← 由它生成，不手改');
   console.log('  docs/STATE.md        ← 模块状态表');
   console.log('  docs/TUNING.md       ← 数值权威表');
+
+  if (!opts.bare) {
+    const { n } = writeAdapters(target, true);
+    console.log(`  ${n} 个 agent 入口文件（CLAUDE.md / .cursor / copilot / windsurf / cline）`);
+  }
 
   if (opts.git) {
     const g = spawnSync('git', ['init', '-q'], { cwd: target });
@@ -537,8 +584,14 @@ if (cmd === 'plan') { const a = rest.slice(); const root = takeRoot(a); cmdPlan(
 
 if (cmd === 'init') {
   const a = rest.filter((x) => !x.startsWith('--'));
-  const opts = { git: rest.includes('--git'), force: rest.includes('--force') };
+  const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
   cmdInit(a[0], opts);
+  process.exit(0);
+}
+
+if (cmd === 'adapters') {
+  const a = rest.filter((x) => !x.startsWith('--'));
+  cmdAdapters(a.length ? path.resolve(a[0]) : ROOT, rest.includes('--force'));
   process.exit(0);
 }
 

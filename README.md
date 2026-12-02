@@ -88,6 +88,7 @@ node agents-luna/tools/audit-docs.mjs /path/to/project
 1. **先量，不要先改**。跑一次 `audit-docs.mjs`，把现有的契约漂移记下来。工具会把"已知欠账"和"新问题"分开——历史欠账不该阻塞你。
    改标准本身跑 `node agents-luna/bin/luna.mjs check`（等价于 `selfcheck.sh`）；改项目跑同一条命令（等价于 `audit-docs`）。
 2. **装规则**：`AGENTS.md`（已预填）→ 项目根，按现有目录结构改所有权表（不是按理想的模块划分）。
+   同时写各工具的入口文件：`luna adapters` 生成 `CLAUDE.md`、`.cursor/rules/luna.mdc`、`.github/copilot-instructions.md`、`.windsurfrules`、`.clinerules`，它们都只指向 `AGENTS.md`，不复制规则。
 3. **把欠账落盘**：在项目根建 `.audit-known.json`，把第 1 步查出来的历史欠账登记进去。**标准保持零容忍，每个项目自己背自己的账**。
 4. **补闸门**：看 `orchestration/04_gates.md` 的五类闸门，缺哪条补哪条。优先补"能判负"的那几条，不要先补覆盖率。
 5. **重写状态表**：`docs/STATE.md` 只写"闸门跑出来的结果"，不写记忆里的印象。
@@ -199,7 +200,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
 > 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
-> CLI 自带测试：`npm test`（21 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/契约往返）。
+> CLI 自带测试：`npm test`（23 个 fixture 用例，覆盖闸门/查询/派活/log/钩子/init/适配/契约往返）。
 > 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。
 
 ---
@@ -223,7 +224,7 @@ C0 总控 ──派活包──▶ D1..D5 分支
 | orchestration | `orchestration/08_pitfalls.md` | 14 条失效模式 → 开工前怎么防 |
 | orchestration | `orchestration/09_judgment.md` | 收到回报之后怎么判、什么时候停、规则怎么立 |
 | design | `design/index.md` | **设计模块入口**：13 种需求 → 该读哪一篇（只读一篇） |
-| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `hook` / `init` / `import` / `gen` |
+| tools | `bin/luna.mjs` | 查询与校验 CLI：`check [--json]` / `status` / `find` / `get event:` / `get module:` / `rules` / `plan` / `log add|find` / `hook` / `init` / `adapters` / `import` / `gen` |
 | `src/blocks.mjs` | CONTRACTS.md 与 JSON 的互转模型（round-trip 逐字节一致） |
 | `tools/audit-docs.mjs` | 契约/状态漂移审计 |
 | tools | `templates/` | 派活、回报、CONTRACTS、STATE、TUNING、模块入口 |
