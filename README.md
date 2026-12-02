@@ -12,6 +12,38 @@
 
 ---
 
+## 安装（内部测试，未发布 npm）
+
+三种方式，从轻到重。要求 Node ≥16；git 可选（只影响提交钩子）。
+
+**1. 零安装** —— clone 下来直接用，不碰全局环境：
+
+```bash
+git clone git@github.com:AlexMillerOvO/Luna-CLI.git agents-luna
+node agents-luna/bin/luna.mjs doctor
+node agents-luna/bin/luna.mjs check .
+```
+
+**2. 本机全局** —— 装一次，之后任何目录直接用 `luna`：
+
+```bash
+cd agents-luna && npm link
+luna doctor
+```
+
+**3. 发给朋友** —— 不给仓库权限，直接给一个包：
+
+```bash
+npm pack                                  # 产出 luna-cli-<版本>.tgz
+# 对方执行
+npm i -g ./luna-cli-<版本>.tgz
+luna doctor
+```
+
+tgz 不含 git 历史；私有仓库的另一条路是把对方加为 collaborator。
+
+---
+
 ## 0. 找到你的入口
 
 | 你现在要做的 | 读这几份 |
