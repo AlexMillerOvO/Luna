@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // luna —— 标准查询与校验 CLI（零依赖，只用 node 内置模块）
 //
-// 用法：
-//   luna check [根目录]              跑闸门：项目有 docs/CONTRACTS.md 走 audit，否则走 selfcheck
-//   luna find <关键词> [根目录]       跨文档检索，返回 文件:行 与首行摘要
-//   luna get event:<事件名> [根目录]  取单条事件契约（载荷/发送方/消费方）
-//   luna get module:<模块名> [根目录] 取单模块契约（签名/桩/验收）
-//   luna rules [根目录]              取 AGENTS.md 的硬规则与契约红线
+// usage:
+//   luna check [root]               run gates: project (docs/CONTRACTS.md) -> audit, else selfcheck
+//   luna find <keyword> [root]      search markdown, print path:line + first line
+//   luna get event:<name> [root]    one event contract (payload/sender/consumers)
+//   luna get module:<name> [root]   one module contract (signature/stub/gate)
+//   luna rules [root]               hard rules from AGENTS.md
 //
 // 退出码：0 正常，1 未找到 / 闸门未过，2 用法错误
 // 每个输出以 [END] 结尾，看到即止，不必再翻原文。
@@ -27,13 +27,13 @@ function die(msg, code = 1) {
   process.exit(code);
 }
 function usage() {
-  console.log(`luna <命令> [参数] [根目录]
+  console.log(`luna <command> [args] [root]
 
-  check [root]                跑闸门
-  find <关键词> [root]         跨文档检索
-  get event:<名> [root]       取事件契约
-  get module:<名> [root]      取模块契约
-  rules [root]                取硬规则`);
+  check [root]                run gates
+  find <keyword> [root]       search markdown
+  get event:<name> [root]     event contract
+  get module:<name> [root]    module contract
+  rules [root]                hard rules`);
 }
 
 function walk(dir, out = [], depth = 0) {
