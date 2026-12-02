@@ -56,6 +56,27 @@ function walk(dir, out = [], depth = 0) {
   return out;
 }
 
+// —————————————————————————————————— 契约生成物一致性
+// docs/contracts.json 存在时，要求 docs/CONTRACTS.md 等于 gen(json) 的输出。
+// 这样"手改 md"会被抓住，schema 才真的是唯一来源。
+function checkGenerated(root) {
+  const jsonPath = path.join(root, 'docs', 'contracts.json');
+  const mdPath = path.join(root, 'docs', 'CONTRACTS.md');
+  if (!fs.existsSync(jsonPath)) return { skipped: true };
+  if (!fs.existsSync(mdPath)) return { ok: false, error: 'docs/contracts.json 存在但 CONTRACTS.md 缺失' };
+  let model;
+  try { model = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); }
+  catch (e) { return { ok: false, error: `contracts.json 解析失败：${e.message}` }; }
+  const expected = render(model);
+  const actual = fs.readFileSync(mdPath, 'utf8');
+  if (expected === actual) return { ok: true };
+  const a = actual.split('\n');
+  const b = expected.split('\n');
+  let i = 0;
+  while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
+  return { ok: false, error: `CONTRACTS.md 与 contracts.json 不一致（第 ${i + 1} 行）`, actual: a[i] ?? '(无)', expected: b[i] ?? '(无)' };
+}
+
 // —————————————————————————————————— check
 function cmdCheck(root, asJson) {
   const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
@@ -66,11 +87,23 @@ function cmdCheck(root, asJson) {
   const bin = isProject ? process.execPath : 'bash';
   const args = isProject ? [audit, root] : [self, root];
 
+  const gen = checkGenerated(root);
+
   if (!asJson) {
+    if (gen.skipped) console.log('! 契约生成未启用（无 docs/contracts.json）');
+    else if (gen.ok) console.log('✓ 契约生成物一致');
+    else {
+      console.log(`✗ ${gen.error}`);
+      if (gen.actual !== undefined) {
+        console.log(`    文件：${gen.actual.slice(0, 80)}`);
+        console.log(`    应为：${gen.expected.slice(0, 80)}`);
+      }
+      console.log('    修法：改 contracts.json 后重新 luna gen');
+    }
     const r = spawnSync(bin, args, { stdio: 'inherit' });
     if (r.error) die(r.error.message);
     console.log('[END]');
-    process.exit(r.status ?? 1);
+    process.exit(gen.ok === false ? 1 : (r.status ?? 1));
   }
 
   const r = spawnSync(bin, args, { encoding: 'utf8' });
@@ -78,14 +111,18 @@ function cmdCheck(root, asJson) {
   const strip = (x) => (x || '').replace(/\x1b\[[0-9;]*m/g, '');
   const text = strip((r.stdout || '') + (r.stderr || ''));
   const failures = text.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('✗')).slice(0, 10);
+  const contracts = gen.skipped ? 'skipped' : (gen.ok ? 'ok' : (gen.error || 'mismatch'));
+  if (gen.ok === false) failures.unshift(`✗ ${gen.error}`);
+  const pass = r.status === 0 && gen.ok !== false;
   console.log(JSON.stringify({
-    pass: r.status === 0,
-    code: r.status,
+    pass,
+    code: pass ? 0 : (r.status || 1),
     mode: isProject ? 'project' : 'standard',
     root: path.relative(ROOT, root) || '.',
+    contracts,
     failures,
   }, null, 2));
-  process.exit(r.status ?? 1);
+  process.exit(pass ? 0 : 1);
 }
 
 // —————————————————————————————————— status

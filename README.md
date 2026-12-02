@@ -193,7 +193,8 @@ C0 总控 ──派活包──▶ D1..D5 分支
 **≥10/12 答对才算方案可用。** 答不上来说明指针写得不够硬，回去改 `AGENTS.md`，不是去补对话。
 
 > 静态自检：`node bin/luna.mjs check`（内部调用 `selfcheck.sh` 或项目侧 `audit-docs`，exit 0 才算过）。
-> CLI 自带测试：`npm test`（10 个 fixture 用例，覆盖通过/拦截/JSON/退出码）。
+> CLI 自带测试：`npm test`（14 个 fixture 用例，覆盖通过/拦截/JSON/退出码/契约往返）。
+> 若项目有 `docs/contracts.json`，`check` 会校验 `CONTRACTS.md` 是否等于 `gen(json)` 的输出，手改 md 即报红。
 
 ---
 

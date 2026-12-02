@@ -108,6 +108,30 @@ test('gen 还原 fixture 逐字节一致', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('contracts.json 与 md 一致时 check 通过', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-gen-'));
+  fs.cpSync(path.join(HERE, 'fixtures', 'ok'), dir, { recursive: true });
+  const md = path.join(dir, 'docs', 'CONTRACTS.md');
+  const json = path.join(dir, 'docs', 'contracts.json');
+  eq(run(['import', md, json]).status, 0, 'import');
+  const r = run(['check'], dir);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '契约生成物一致');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('md 被手改后 check 报红', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-stale-'));
+  fs.cpSync(path.join(HERE, 'fixtures', 'ok'), dir, { recursive: true });
+  const md = path.join(dir, 'docs', 'CONTRACTS.md');
+  eq(run(['import', md, path.join(dir, 'docs', 'contracts.json')]).status, 0, 'import');
+  fs.appendFileSync(md, '\n手改一行\n');
+  const r = run(['check'], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, '不一致');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');
