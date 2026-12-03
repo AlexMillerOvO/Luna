@@ -45,6 +45,18 @@ luna resolve <contracts.json>
 - 原文件备份 `.conflict.bak`；有冲突时退出 1，改完再 `luna gen`。
 - 只做 JSON 层合并，不猜语义。
 
+## set —— 修改现有条目
+
+```bash
+luna set event <name> --status ok|one-way|pending
+luna set event <name> --payload "{ ... }"
+luna set event <name> --from <模块> --to <模块[,模块]>
+```
+
+只改 `docs/contracts.json` 里对应那一行并重新生成 md，**保持文件原有缩进**（不会整份重排）。原文件备份 `.bak`。
+
+适合“状态过时”“载荷加字段”这类修改——以前只能手改 JSON，容易把缩进改坏、产生几百行假 diff。
+
 ## migrate —— 契约版本升级
 
 ```bash
@@ -87,6 +99,8 @@ luna check --json [root]
 
 有 `docs/contracts.json` 时，额外比对 `CONTRACTS.md` 是否等于 `gen(json)` 的输出；不一致报红并指出首个差异行。
 
+事件审计还会查**状态与接线是否一致**：标 `ok` 但只接一端、标 `pending` 但代码已接线，都会报红。
+
 标准目录模式调用 `selfcheck.mjs`（Node 实现），Windows / macOS / Linux 一致，不依赖 bash。
 
 `--json` 输出：
@@ -123,6 +137,7 @@ luna log find <关键词> [root]
 ```
 
 - `add`：编号全局递增（扫 `docs/log/*.md` 与 `docs/LOG.md` 取最大 `#Lxxxx`），写入当月分片，并在 `LOG.md` 追加索引行（仅当索引表头存在）。
+- `add` 可带 `--decision` / `--rejected` / `--impact` / `--commit` 直接填正文，不填则留 `<待填>`。
 - `find`：先查索引再查分片，最多 10 条。
 - 条目模板里 `- 决策/- 否决/- 影响/- commit` 留 `<待填>`。
 
@@ -133,6 +148,8 @@ luna hook [root]
 ```
 
 写入 `.git/hooks/pre-commit`，内容为 `luna check $(git rev-parse --show-toplevel)`。已有钩子先备份成 `pre-commit.pre-luna`，不覆盖备份。不是 git 仓库时 `exit 2`。
+
+`luna commit` 提交时会带 `LUNA_CHECKED=1`，钩子看到它就跳过——**不会跑两遍 check**。裸跑 `git commit` 时钩子才生效。
 
 ## init —— 脚手架
 

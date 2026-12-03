@@ -531,6 +531,53 @@ test('find --all 能搜到源码里的符号', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('set 修改状态且保持缩进', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-set-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  const j = path.join(dir, 'docs', 'contracts.json');
+  const before = fs.readFileSync(j, 'utf8');
+  const r = run(['set', 'event', 'ping', '--status', 'one-way'], dir);
+  eq(r.status, 0, '退出码');
+  const after = fs.readFileSync(j, 'utf8');
+  eq(after.split('\n').length, before.split('\n').length, '行数');
+  if (!/^ "version"/m.test(after)) throw new Error('缩进被改');
+  has(after, 'one-way');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('set 对不存在的事件报错', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-set2-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  const r = run(['set', 'event', 'nope', '--status', 'ok'], dir);
+  eq(r.status, 1, '退出码');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('状态与接线不符时 check 报红', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-st-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['set', 'event', 'ping', '--status', 'pending'], dir).status, 0, 'set');
+  const r = run(['check'], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, 'pending');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('log add 支持填写正文', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-log-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  const r = run(['log', 'add', '换方案', '--decision', '走 A', '--impact', '省一天'], dir);
+  eq(r.status, 0, '退出码');
+  const f = fs.readdirSync(path.join(dir, 'docs', 'log')).find((x) => x.endsWith('.md'));
+  const body = fs.readFileSync(path.join(dir, 'docs', 'log', f), 'utf8');
+  has(body, '- 决策：走 A');
+  has(body, '- 影响：省一天');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

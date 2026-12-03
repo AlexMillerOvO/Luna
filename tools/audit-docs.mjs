@@ -25,7 +25,7 @@ const SRC = path.join(ROOT, 'src');
 // 格式：{ "ghost": [], "undocumented": [], "deadListener": [], "deps": [] }
 const KNOWN_FILE = path.join(ROOT, '.audit-known.json');
 const KNOWN_DRIFT = (() => {
-  const empty = { ghost: [], undocumented: [], deadListener: [], deps: [] };
+  const empty = { ghost: [], undocumented: [], deadListener: [], status: [], deps: [] };
   if (!fs.existsSync(KNOWN_FILE)) return empty;
   try {
     const raw = JSON.parse(fs.readFileSync(KNOWN_FILE, 'utf8'));
@@ -77,9 +77,13 @@ const md = fs.readFileSync(CONTRACTS, 'utf8');
 
 // 1) 文档侧：事件表（§3 里第一格是反引号事件名的行）
 const docEvents = new Set();
+const docStatus = new Map();
 for (const line of section(md, 3).split('\n')) {
   const m = line.match(/^\|\s*`([a-zA-Z][\w:-]*)`\s*\|/);
-  if (m) docEvents.add(m[1]);
+  if (!m) continue;
+  docEvents.add(m[1]);
+  const cells = line.split('|').map((x) => x.trim());
+  docStatus.set(m[1], cells[cells.length - 2] || '');
 }
 
 // 2) 代码侧：emit / on
@@ -95,6 +99,17 @@ const ghost = sorted([...docEvents].filter((e) => !emits.has(e) && !ons.has(e)))
 const undocumented = sorted([...emits].filter((e) => !docEvents.has(e)));
 const deadListener = sorted([...ons].filter((e) => !emits.has(e)));
 
+// 状态与接线是否一致：ok=双向，one-way=单边，pending=还没接
+const statusMismatch = [];
+for (const e of sorted([...docEvents])) {
+  const st = docStatus.get(e) || '';
+  const both = emits.has(e) && ons.has(e);
+  const one = (emits.has(e) || ons.has(e)) && !both;
+  if (st === '✅' && one) statusMismatch.push(`${e}：标 ok 但只接了一端`);
+  else if (st === '⚠️' && both) statusMismatch.push(`${e}：标 one-way 但两端都接了，应改 ok`);
+  else if (st === '🔧' && (both || one)) statusMismatch.push(`${e}：标 pending 但代码已接线，应改 ok/one-way`);
+}
+
 say('');
 say(`[audit] 事件：文档 ${docEvents.size} / emit ${emits.size} / on ${ons.size}`);
 
@@ -105,6 +120,7 @@ for (const [kind, list, label] of [
   ['ghost', ghost, '幽灵事件（文档有，代码无）'],
   ['undocumented', undocumented, '未记录事件（代码有，文档无）'],
   ['deadListener', deadListener, '空监听（有人 on，没人 emit）'],
+  ['status', statusMismatch, '状态与接线不符（契约状态过时）'],
 ]) {
   if (!list.length) { ok(`${label}：无`); continue; }
   const fresh = list.filter((x) => !isKnown(kind, x));

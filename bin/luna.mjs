@@ -14,6 +14,7 @@
 //   luna commit [git-commit 参数]   先过闸门再提交；失败即中止，无需钩子
 //   luna migrate <contracts.json>   把旧版 schema 升到当前版本
 //   luna add event|module ...        向 contracts.json 追加条目并自动重新生成 md
+//   luna set event <名> [--status|--payload|--from|--to]  修改现有条目
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -61,6 +62,7 @@ function usage() {
   migrate <contracts.json>      契约版本升级
   resolve <contracts.json>      契约冲突合并
   add event <名> --payload ...  追加事件
+  set event <名> --status ok    修改现有事件
   add module <名> [--group]     追加模块
   import <md> [json]            契约转 JSON
   gen <json> [md]               JSON 转契约
@@ -357,9 +359,9 @@ function cmdPlan(name, root) {
 
   console.log(`# 派活包 · ${name}
 
-1. 任务 ID：<待填，建议 ${group}-${name}-<日期>>
+1. 任务 ID：${group}-${name}-${today().replace(/-/g, '')}
 2. 目标：<待填：一句话说清行为，不写"优化一下">
-3. 现状与根因：<待填：文件 + 行号>
+3. 现状与根因：<待填：文件 + 行号；写不出位置就说明还没定位，不要发>
 4. 改动范围
    - 可改：${dir}
    - 只读：src/core/、其他分支目录
@@ -519,6 +521,48 @@ function cmdResolve(file) {
   console.log('[END]');
 }
 
+// —————————————————————————————————— set
+// 修改现有条目：只动目标行，保持文件原有缩进，避免整份 JSON 重排。
+function detectIndent(text) {
+  const m = text.match(/\n( +)"/);
+  return m ? m[1].length : 1;
+}
+
+function cmdSet(sub, name, flags, root) {
+  if (sub !== 'event' || !name) { usage(); process.exit(2); }
+  const cj = path.join(root, 'docs', 'contracts.json');
+  if (!fs.existsSync(cj)) die('没有 docs/contracts.json', 2);
+  const rawText = fs.readFileSync(cj, 'utf8');
+  const model = JSON.parse(rawText);
+  const tbl = (model.blocks || []).find((b) => b.type === 'table' && b.kind === 'events');
+  if (!tbl) die('contracts.json 里没有事件表');
+  const row = (tbl.rows || []).find((r) => (r.cells?.[0] || '').replace(/`/g, '').trim() === name);
+  if (!row) die(`没有事件 ${name}（用 luna find ${name} 找）`);
+
+  const before = row.raw;
+  if (flags.status) {
+    if (!STATUS_ENUM.has(String(flags.status))) die(`未知状态 ${flags.status}（ok / one-way / pending）`, 2);
+    row.cells[3] = String(flags.status);
+  }
+  if (flags.payload) row.cells[1] = String(flags.payload);
+  if (flags.from || flags.to) {
+    const flow = row.cells[2].split('→');
+    const from = flags.from ? String(flags.from) : flow[0].trim();
+    const to = flags.to ? String(flags.to) : (flow[1] || '').trim();
+    row.cells[2] = `${from} → ${to}`;
+  }
+  const after = rowRaw(row.cells);
+  if (after === before) die('没有可改的字段（用 --status / --payload / --from / --to）', 2);
+  row.raw = after;
+
+  const indent = detectIndent(rawText);
+  fs.copyFileSync(cj, cj + '.bak');
+  fs.writeFileSync(cj, JSON.stringify(model, null, indent) + '\n');
+  fs.writeFileSync(path.join(root, 'docs', 'CONTRACTS.md'), render(model));
+  console.log(`✓ 事件 ${name} 已更新：${before.trim()} → ${row.raw.trim()}`);
+  console.log('[END]');
+}
+
 // —————————————————————————————————— migrate
 function cmdMigrate(file) {
   if (!file) { usage(); process.exit(2); }
@@ -554,7 +598,7 @@ function cmdCommit(args, root) {
     console.log('✗ 闸门未过，已中止提交。修好后重试；确要跳过用 `git commit --no-verify`（后果自负）。');
     process.exit(1);
   }
-  const g = spawnSync('git', ['commit', ...rest], { cwd: root, stdio: 'inherit' });
+  const g = spawnSync('git', ['commit', ...rest], { cwd: root, stdio: 'inherit', env: { ...process.env, LUNA_CHECKED: '1' } });
   if (g.error) die(`git commit 失败：${g.error.message}`);
   process.exit(g.status ?? 1);
 }
@@ -594,8 +638,8 @@ function cmdDoctor(root) {
 
   if (fs.existsSync(path.join(root, '.git'))) {
     const hook = path.join(root, '.git', 'hooks', 'pre-commit');
-    if (fs.existsSync(hook)) out.push('✓ pre-commit 已安装');
-    else out.push('! 未安装 pre-commit → luna hook');
+    if (fs.existsSync(hook)) out.push('✓ pre-commit 已安装（luna commit 时会自动跳过，不重复跑）');
+    else out.push('! 未安装 pre-commit（可选；luna commit 已经会先跑闸门，装钩子只防裸跑 git commit）');
   } else {
     out.push('! 不是 git 仓库 → git init（可选，但装了钩子才有提交前闸门）');
   }
@@ -775,7 +819,7 @@ function cmdHook(root) {
     if (!fs.existsSync(bak)) fs.copyFileSync(f, bak);
     console.log(`! 已有 pre-commit，已备份到 .git/hooks/pre-commit.pre-luna`);
   }
-  const script = `#!/bin/sh\n# 由 luna hook 安装：提交前跑闸门，红了不许提交\nROOT=$(git rev-parse --show-toplevel)\nexec node "${path.join(STD, 'bin', 'luna.mjs')}" check "$ROOT"\n`;
+  const script = `#!/bin/sh\n# 由 luna hook 安装：提交前跑闸门，红了不许提交\n# luna commit 自己已经跑过，避免重复：看到 LUNA_CHECKED 就跳过\n[ -n "$LUNA_CHECKED" ] && exit 0\nROOT=$(git rev-parse --show-toplevel)\nexec node "${path.join(STD, 'bin', 'luna.mjs')}" check "$ROOT"\n`;
   fs.writeFileSync(f, script);
   fs.chmodSync(f, 0o755);
   console.log(`✓ 已安装 .git/hooks/pre-commit → luna check`);
@@ -807,7 +851,7 @@ function nextId(root) {
   return 'L' + String(max + 1).padStart(4, '0');
 }
 
-function cmdLogAdd(title, root) {
+function cmdLogAdd(title, root, flags = {}) {
   if (!title) die('缺少标题：luna log add "一句话决策"', 2);
   const date = today();
   const id = nextId(root);
@@ -817,10 +861,10 @@ function cmdLogAdd(title, root) {
   const shard = path.join(dir, `${month}.md`);
   const entry = `## #${id} · ${date} · ${title}
 
-- 决策：<待填>
-- 否决：<待填>
-- 影响：<待填>
-- commit：<待填>
+- 决策：${flags.decision || '<待填>'}
+- 否决：${flags.rejected || '<待填>'}
+- 影响：${flags.impact || '<待填>'}
+- commit：${flags.commit || '<待填>'}
 
 `;
   const beforeLines = fs.existsSync(shard) ? fs.readFileSync(shard, 'utf8').split('\n').length - 1 : 0;
@@ -904,6 +948,16 @@ if (cmd === 'init') {
   process.exit(0);
 }
 
+if (cmd === 'set') {
+  const a = rest.slice();
+  const root = takeRoot(a);
+  const sub = a[0];
+  const name = a[1];
+  const flags = parseFlags(a.slice(2));
+  cmdSet(sub, name, flags, root);
+  process.exit(0);
+}
+
 if (cmd === 'add') {
   const a = rest.slice();
   const root = takeRoot(a);
@@ -948,7 +1002,7 @@ if (cmd === 'log') {
   const sub = rest[0];
   const a = rest.slice(1);
   const root = takeRoot(a);
-  if (sub === 'add') { cmdLogAdd(a[0], root); process.exit(0); }
+  if (sub === 'add') { cmdLogAdd(a[0], root, parseFlags(a.slice(1))); process.exit(0); }
   if (sub === 'find') { cmdLogFind(a[0], root); process.exit(0); }
   usage(); process.exit(2);
 }
