@@ -35,6 +35,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
 const ROOT = process.cwd();
 const posix = (p) => p.split(path.sep).join('/');
+const TEXT_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.yml', '.yaml', '.css', '.html', '.sh', '.py']);
+const MAX_FILE = 512 * 1024;
 
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots',
   '.next', 'out', 'target', 'coverage', 'vendor', '.venv', 'tmp', 'logs']);
@@ -68,15 +70,19 @@ function usage() {
   rules [根目录]                硬规则`);
 }
 
-function walk(dir, out = [], depth = 0) {
+function walk(dir, out = [], depth = 0, all = false) {
   if (depth > 6) return out;
   let ents = [];
   try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
     if (SKIP.has(e.name)) continue;
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, out, depth + 1);
-    else if (e.name.endsWith('.md')) out.push(p);
+    if (e.isDirectory()) { walk(p, out, depth + 1, all); continue; }
+    const isMd = e.name.endsWith('.md');
+    const isText = all && TEXT_EXT.has(path.extname(e.name).toLowerCase());
+    if (!isMd && !isText) continue;
+    try { if (isText && !isMd && fs.statSync(p).size > MAX_FILE) continue; } catch { continue; }
+    out.push(p);
   }
   return out;
 }
@@ -188,7 +194,7 @@ function cmdFind(kw, root, opts) {
   const max = opts.max || 15;
   let files;
   if (opts.all) {
-    files = walk(root);
+    files = walk(root, [], 0, true);
   } else {
     files = [];
     for (const name of fs.readdirSync(root)) {
@@ -360,7 +366,8 @@ function cmdPlan(name, root) {
 5. 契约影响：<待填：无 / 新增事件 X，载荷 {...}>
 6. 验收
    - 命令：npm run verify -- --show=${name}
-   - 判据：exit 0 + 截图落 docs/shots/
+   - 判据：<待填：数字或布尔，不写"看着正常">
+   - 截图：docs/shots/${name}-<主题>.png（机位：<待填>）
    - 当前状态：${status}（最近验收：${gate}）
 7. 禁止项
    - 不执行 git 写命令；不改 src/core/；不新增依赖；不改别人的数值表

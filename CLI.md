@@ -178,11 +178,11 @@ luna find <关键词> [root] [--all] [--max=N]
 | 行为 | 默认 |
 | --- | --- |
 | 范围 | 根目录 `*.md` + `docs/` + `orchestration/` + `design/` |
-| `--all` | 扫全仓（跳过 `.git` `node_modules` `dist` `build` `shots` `.next` `out` `target` `coverage` `vendor` `.venv` `tmp` `logs`） |
+| `--all` | 扫全仓：Markdown + 源码（js/mjs/ts/json/css/html/sh/py 等），跳过依赖与构建目录，单文件 >512KB 跳过 |
 | 命中上限 | 15，`--max=N` 可调 |
 | 无命中 | 退出 1；未加 `--all` 时提示加它 |
 
-只搜 Markdown 文件，不搜代码。
+默认只搜 Markdown；`--all` 才搜源码，所以查符号名（如 `PIXEL_SHADER`）必须加它。
 
 ## get —— 单条契约
 

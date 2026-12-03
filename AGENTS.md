@@ -100,6 +100,8 @@
 > 如果你是直接在这个目录里读（当前目录就是 `agents-luna/`），把 `agents-luna/` 前缀去掉即可。
 
 - 不知道怎么用这套标准 → `agents-luna/README.md`（三条入口 / 五步上手 / 症状速查）
+- 第一次动手、要从空目录跑通 → `agents-luna/TUTORIAL.md`（10 分钟六步）
+- 命令怎么用、参数和边界 → `agents-luna/CLI.md`（每个命令一节）
 - 全景与角色 → `agents-luna/orchestration/00_overview.md`
 - 派活/回报格式 → `agents-luna/orchestration/02_dispatch.md`
 - 开不开新 agent → `agents-luna/orchestration/01_agents.md`

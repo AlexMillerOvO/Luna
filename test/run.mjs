@@ -517,6 +517,20 @@ test('help 输出为中文说明', () => {
   if (/\b(run gates|search docs|scaffold a new project)\b/.test(r.stdout)) throw new Error('残留英文说明');
 });
 
+test('find --all 能搜到源码里的符号', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-src-'));
+  fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'docs', 'a.md'), 'docs only\n');
+  fs.writeFileSync(path.join(dir, 'src', 'x.js'), 'export const NEEDLE = 1;\n');
+  const plain = run(['find', 'NEEDLE'], dir);
+  eq(plain.status, 1, '默认不该命中源码');
+  const all = run(['find', 'NEEDLE', '--all'], dir);
+  eq(all.status, 0, '--all 应命中');
+  has(all.stdout, 'src/x.js');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');
