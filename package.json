@@ -1,6 +1,6 @@
 {
   "name": "luna-cli",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "AI agent 协作标准：契约、闸门、查询与派活工具",
   "license": "MIT",
   "type": "module",
