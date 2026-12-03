@@ -32,6 +32,19 @@ luna add module <name> [--group D1] [--signature "createX(ctx) → {...}"]
 - 加事件后记得在代码里 `emit` / `on`，否则 `check` 会把它算作幽灵事件。
 - 加模块后记得建 `src/<name>/index.js` 并导出工厂，否则模块表检查会红。
 
+## resolve —— 契约冲突合并
+
+```bash
+luna resolve <contracts.json>
+```
+
+`git merge` 后 `contracts.json` 里出现冲突标记时用它。
+
+- 还原「我方 / 对方」两份 JSON，按稳定键合并：事件与桩行用第一列（事件名/模块名），模块块用标题，`raw` 块按整段文本。
+- 能自动合的合；同一键内容不同 → 列人工冲突，**保留我方**。
+- 原文件备份 `.conflict.bak`；有冲突时退出 1，改完再 `luna gen`。
+- 只做 JSON 层合并，不猜语义。
+
 ## migrate —— 契约版本升级
 
 ```bash
@@ -193,3 +206,4 @@ luna rules [root]
 - 只读 Markdown，不解析代码；跨组依赖检查在 `audit-docs.mjs` 里。
 - Windows 原生可用：自检是 Node 实现，不依赖 bash。提交钩子由 Git for Windows 的 sh 执行。
 - `find` 跳过 `docs/shots/`（截图目录），因为那是证据不是文档。
+- Windows 路径上限 260 字符默认仍生效（系统支持但默认关闭）。项目放浅目录，或开注册表 `LongPathsEnabled=1` + `git config core.longpaths true`。`doctor` 会在路径过长时提示。

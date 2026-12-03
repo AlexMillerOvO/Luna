@@ -273,7 +273,7 @@ test('find --max 限制命中条数', () => {
 test('contracts.json 结构不合法时 check 报红', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-bad-'));
   fs.cpSync(FIX('ok'), dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'docs', 'contracts.json'), '{"version":1,"blocks":"坏"}');
+  fs.writeFileSync(path.join(dir, 'docs', 'contracts.json'), '{"version":2,"blocks":"坏"}');
   const r = run(['check'], dir);
   eq(r.status, 1, '退出码');
   has(r.stdout, '结构不合法');
@@ -336,7 +336,7 @@ test('commit 在闸门不过时中止', () => {
 test('migrate 对当前版本返回已最新', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-mg-'));
   const f = path.join(dir, 'c.json');
-  fs.writeFileSync(f, '{"version":1,"blocks":[]}');
+  fs.writeFileSync(f, '{"version":2,"blocks":[]}');
   const r = run(['migrate', f]);
   eq(r.status, 0, '退出码');
   has(r.stdout, '已是最新');
@@ -346,7 +346,7 @@ test('migrate 对当前版本返回已最新', () => {
 test('migrate 拒绝更新版本的文件', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-mg2-'));
   const f = path.join(dir, 'c.json');
-  fs.writeFileSync(f, '{"version":2,"blocks":[]}');
+  fs.writeFileSync(f, '{"version":3,"blocks":[]}');
   const r = run(['migrate', f]);
   eq(r.status, 1, '退出码');
   has(r.stdout + r.stderr, '升级 luna');
@@ -402,6 +402,119 @@ test('add 拒绝重名', () => {
   eq(r.status, 1, '退出码');
   has(r.stdout + r.stderr, '模块已存在');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('v1 → v2 迁移后 md 逐字节不变', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-v2-'));
+  const md = path.join(dir, 'a.md');
+  fs.writeFileSync(md, '# C\n\n## 3. 事件表\n\n| 事件 | 载荷 | 发送方 → 消费方 | 状态 |\n| --- | --- | --- | --- |\n| `e` | `{}` | a → b | ✅ |\n');
+  const j = path.join(dir, 'a.json');
+  eq(run(['import', md, j]).status, 0, 'import');
+  const m = JSON.parse(fs.readFileSync(j, 'utf8'));
+  const ev = m.blocks.find((x) => x.kind === 'events');
+  ev.rows[0].cells[3] = '✅';
+  ev.rows[0].raw = '| `e` | `{}` | a → b | ✅ |';
+  m.version = 1;
+  fs.writeFileSync(j, JSON.stringify(m));
+  eq(run(['migrate', j]).status, 0, 'migrate');
+  const out = path.join(dir, 'b.md');
+  eq(run(['gen', j, out]).status, 0, 'gen');
+  if (!fs.readFileSync(out).equals(fs.readFileSync(md))) throw new Error('md 变了');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('v2 校验拒绝 emoji 状态', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-v2b-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  const j = path.join(dir, 'docs', 'contracts.json');
+  const m = JSON.parse(fs.readFileSync(j, 'utf8'));
+  const ev = m.blocks.find((x) => x.kind === 'events');
+  ev.rows[0].cells[3] = '✅';
+  fs.writeFileSync(j, JSON.stringify(m));
+  const r = run(['check'], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, 'status');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('add event 写入枚举状态', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-v2c-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'event', 'q', '--from', 'a', '--to', 'b'], dir).status, 0, 'add');
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'docs', 'contracts.json'), 'utf8'));
+  const ev = m.blocks.find((x) => x.kind === 'events');
+  const row = ev.rows.find((r) => r.cells[0].includes('q'));
+  eq(row.cells[3], 'ok', 'status');
+  has(fs.readFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), 'utf8'), '✅');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const CONFLICT_HEAD = `{
+ "version": 2,
+ "blocks": [
+  {
+   "type": "table",
+   "kind": "events",
+   "head": ["| 事件 | 载荷 | 发送方 → 消费方 | 状态 |", "| --- | --- | --- | --- |"],
+   "rows": [
+`;
+
+test('resolve 自动合并两侧新增的行', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-rs-'));
+  const f = path.join(dir, 'c.json');
+  fs.writeFileSync(f, CONFLICT_HEAD + `<<<<<<< HEAD
+    {"cells":["\`a\`","\`{}\`","x → y","ok"],"raw":"| \`a\` | \`{}\` | x → y | ✅ |"}
+=======
+    {"cells":["\`b\`","\`{}\`","x → y","ok"],"raw":"| \`b\` | \`{}\` | x → y | ✅ |"}
+>>>>>>> theirs
+   ]
+  }
+ ]
+}
+`);
+  const r = run(['resolve', f]);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '自动合并 2 项');
+  const m = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const names = m.blocks[0].rows.map((x) => x.cells[0]);
+  if (!names.some((n) => n.includes('a')) || !names.some((n) => n.includes('b'))) throw new Error('没有两侧都保留');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('resolve 同名不同内容判人工冲突', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-rs2-'));
+  const f = path.join(dir, 'c.json');
+  fs.writeFileSync(f, CONFLICT_HEAD + `<<<<<<< HEAD
+    {"cells":["\`e\`","\`{x}\`","a → b","ok"],"raw":"| \`e\` | \`{x}\` | a → b | ✅ |"}
+=======
+    {"cells":["\`e\`","\`{y}\`","a → b","ok"],"raw":"| \`e\` | \`{y}\` | a → b | ✅ |"}
+>>>>>>> theirs
+   ]
+  }
+ ]
+}
+`);
+  const r = run(['resolve', f]);
+  eq(r.status, 1, '退出码');
+  has(r.stdout, '需要人工处理');
+  has(fs.readFileSync(f, 'utf8'), '{x}');
+  if (!fs.existsSync(f + '.conflict.bak')) throw new Error('缺备份');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('examples/demo 通过闸门', () => {
+  const r = run(['check', path.join(HERE, '..', 'examples', 'demo')]);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, 'PASS');
+});
+
+test('help 输出为中文说明', () => {
+  const r = run(['help']);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '跑闸门');
+  if (/\b(run gates|search docs|scaffold a new project)\b/.test(r.stdout)) throw new Error('残留英文说明');
 });
 
 test('find 命中并带行号', () => {

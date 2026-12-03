@@ -8,9 +8,20 @@
 // 设计原则：**能原样保留的就不解析**。解析只用来查询（事件名/发送方/消费方），
 // 渲染只用原始字符串，所以 round-trip 是逐字节相等的。
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+// v2 起 status 存枚举，渲染回 emoji，md 外观不变。
+export const EMOJI_TO_ENUM = { '✅': 'ok', '⚠️': 'one-way', '🔧': 'pending' };
+export const ENUM_TO_EMOJI = { ok: '✅', 'one-way': '⚠️', pending: '🔧' };
 
 const isTableLine = (l) => l.trimStart().startsWith('|');
+
+// 行渲染：status 列存枚举，输出时换回 emoji；其余列原样
+export function rowRaw(cells) {
+  const c = cells.slice();
+  if (ENUM_TO_EMOJI[c[3]]) c[3] = ENUM_TO_EMOJI[c[3]];
+  return '| ' + c.join(' | ') + ' |';
+}
 const isH3 = (l) => /^###\s+/.test(l);
 const isH2 = (l) => /^##\s+\d+\./.test(l);
 
@@ -63,7 +74,14 @@ export function parse(md) {
         const c = cells(row);
         return { cells: c, raw: row };
       });
-      blocks.push({ type: 'table', kind: classify(head), head: tbl.slice(0, 2), rows });
+      const kind = classify(head);
+      if (kind === 'events') {
+        for (const r of rows) {
+          const e = EMOJI_TO_ENUM[r.cells[3]];
+          if (e) { r.cells[3] = e; r.raw = rowRaw(r.cells); }
+        }
+      }
+      blocks.push({ type: 'table', kind, head: tbl.slice(0, 2), rows });
       i = j - 1;
       continue;
     }
@@ -71,7 +89,7 @@ export function parse(md) {
     raw.push(l);
   }
   flushRaw();
-  return { version: 1, blocks };
+  return { version: SCHEMA_VERSION, blocks };
 }
 
 // §4 的位置判定：### 小节只出现在「## 4. 模块表」下面。
@@ -160,6 +178,9 @@ export function validate(model) {
       b.rows.forEach((r, j) => {
         if (!r || !Array.isArray(r.cells)) errs.push(`${at} 第 ${j} 行缺 cells`);
         if (!r || typeof r.raw !== 'string') errs.push(`${at} 第 ${j} 行缺 raw`);
+        if (b.kind === 'events' && r && Array.isArray(r.cells) && r.cells.length >= 4 && !ENUM_TO_EMOJI[r.cells[3]]) {
+          errs.push(`${at} 事件行 ${j} 的 status「${r.cells[3]}」不合法（应为 ok / one-way / pending）`);
+        }
         if (b.kind === 'events' && r && Array.isArray(r.cells) && r.cells.length < 4) {
           errs.push(`${at} 事件行 ${j} 只有 ${r.cells.length} 列（应为 4）`);
         }

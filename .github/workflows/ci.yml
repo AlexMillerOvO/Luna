@@ -37,5 +37,8 @@ jobs:
       - name: 项目模式闸门（fixture）
         run: node bin/luna.mjs check test/fixtures/ok
 
+      - name: 示例项目闸门
+        run: node bin/luna.mjs check examples/demo
+
       - name: 契约往返逐字节一致
         run: node test/roundtrip.mjs

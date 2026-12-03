@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parse, render, eventIndex, validate, SCHEMA_VERSION } from '../src/blocks.mjs';
+import { parse, render, eventIndex, validate, SCHEMA_VERSION, rowRaw, ENUM_TO_EMOJI } from '../src/blocks.mjs';
 import { migrate } from '../src/migrations.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -44,27 +44,28 @@ function die(msg, code = 1) {
   process.exit(code);
 }
 function usage() {
-  console.log(`luna <command> [args] [root]
+  console.log(`luna <命令> [参数] [根目录]
 
-  check [--json] [root]       run gates (--json for machine output)
-  status [root]               module status from docs/STATE.md
-  plan <module> [root]        dispatch packet skeleton
-  log add "<title>" [root]    append a decision entry
-  log find <keyword> [root]   search decisions
-  hook [root]                 install pre-commit hook
-  init [dir] [--git]          scaffold a new project
-  adapters [root] [--force]   write agent adapter files
-  doctor [root]               check environment, print install hints
-  commit [git args]           check then git commit (no hook needed)
-  migrate <contracts.json>    upgrade schema version
-  add event <name> --payload --from --to [--status]
-  add module <name> [--group] [--signature]
-  import <in.md> [out.json]   CONTRACTS.md -> JSON
-  gen <in.json> [out.md]      JSON -> CONTRACTS.md
-  find <keyword> [root]       search docs; --all = whole repo, --max=N
-  get event:<name> [root]     event contract
-  get module:<name> [root]    module contract
-  rules [root]                hard rules`);
+  check [--json] [根目录]       跑闸门（--json 供机器读取）
+  status [根目录]               模块状态（读 docs/STATE.md）
+  plan <模块> [根目录]          生成 8 段派活包骨架
+  log add "<标题>" [根目录]     追加一条决策
+  log find <关键词> [根目录]    检索决策
+  hook [根目录]                 安装 pre-commit 钩子
+  init [目录] [--git] [--bare]  初始化新项目
+  adapters [根目录] [--force]   写各 agent 的入口文件
+  doctor [根目录]               环境检查
+  commit [git 参数]             先过闸门再提交
+  migrate <contracts.json>      契约版本升级
+  resolve <contracts.json>      契约冲突合并
+  add event <名> --payload ...  追加事件
+  add module <名> [--group]     追加模块
+  import <md> [json]            契约转 JSON
+  gen <json> [md]               JSON 转契约
+  find <关键词> [根目录]        检索文档（--all 全仓，--max=N）
+  get event:<名> [根目录]       事件契约
+  get module:<名> [根目录]      模块契约
+  rules [根目录]                硬规则`);
 }
 
 function walk(dir, out = [], depth = 0) {
@@ -243,7 +244,7 @@ function cmdGetEvent(name, root) {
     console.log(`event     ${e.name}`);
     console.log(`payload   ${e.payload}`);
     console.log(`flow      ${e.flow}`);
-    console.log(`status    ${e.status}`);
+    console.log(`status    ${e.status}（${ENUM_TO_EMOJI[e.status] || e.status}）`);
     console.log(`source    docs/contracts.json`);
     console.log('[END]');
     return;
@@ -370,7 +371,7 @@ function cmdPlan(name, root) {
 }
 
 // —————————————————————————————————— add
-const STATUS_MARK = { ok: '✅', 'one-way': '⚠️', pending: '🔧' };
+const STATUS_ENUM = new Set(['ok', 'one-way', 'pending']);
 
 function parseFlags(args) {
   const out = {};
@@ -404,10 +405,10 @@ function cmdAdd(sub, name, flags, root) {
     const payload = flags.payload ? String(flags.payload) : '`{}`';
     const from = flags.from || '<发送方>';
     const to = String(flags.to || '<消费方>');
-    const status = STATUS_MARK[flags.status || 'ok'];
-    if (!status) die(`未知状态 ${flags.status}（可选 ok / one-way / pending）`, 2);
+    const status = flags.status || 'ok';
+    if (!STATUS_ENUM.has(status)) die(`未知状态 ${flags.status}（可选 ok / one-way / pending）`, 2);
     const cells = ['`' + name + '`', payload, `${from} → ${to}`, status];
-    tbl.rows.push({ cells, raw: '| ' + cells.join(' | ') + ' |' });
+    tbl.rows.push({ cells, raw: rowRaw(cells) });
     saveModel(root, model);
     console.log(`✓ 事件 ${name} 已加入，CONTRACTS.md 已重新生成`);
     console.log(`  记得在代码里 emit / on，否则 check 会把它算作幽灵事件`);
@@ -428,6 +429,87 @@ function cmdAdd(sub, name, flags, root) {
   }
 
   die(`未知子命令 ${sub}（可选 event / module）`, 2);
+}
+
+// —————————————————————————————————— resolve
+// 只处理 JSON 层面的冲突：还原我方/对方两份，按稳定键合并。
+function splitConflict(text) {
+  const ours = [];
+  const theirs = [];
+  let mode = 0; // 0 外部 1 我方 2 对方
+  for (const line of text.split('\n')) {
+    if (line.startsWith('<<<<<<<')) { mode = 1; continue; }
+    if (line.startsWith('=======')) { mode = 2; continue; }
+    if (line.startsWith('>>>>>>>')) { mode = 0; continue; }
+    if (mode === 0) { ours.push(line); theirs.push(line); }
+    else if (mode === 1) ours.push(line);
+    else theirs.push(line);
+  }
+  return { ours: ours.join('\n'), theirs: theirs.join('\n') };
+}
+
+function blockKey(b) {
+  if (b.type === 'module') return 'module:' + b.title;
+  if (b.type === 'table') return 'table:' + b.kind;
+  return 'raw:' + (b.lines || []).join('\n');
+}
+
+function rowKey(b, r) {
+  return (b.kind || '') + ':' + (r.cells?.[0] || '');
+}
+
+function cmdResolve(file) {
+  if (!file) { usage(); process.exit(2); }
+  if (!fs.existsSync(file)) die(`找不到 ${file}`, 2);
+  const text = fs.readFileSync(file, 'utf8');
+  if (!text.includes('<<<<<<<')) die('没有冲突标记，无需合并', 1);
+
+  const { ours, theirs } = splitConflict(text);
+  let A, B;
+  try { A = JSON.parse(ours); B = JSON.parse(theirs); }
+  catch (e) { die(`冲突区解析失败，需要手工处理：${e.message}`, 1); }
+
+  const auto = [];
+  const conflicts = [];
+  const usedTheirs = new Set();
+
+  for (const a of A.blocks || []) {
+    const k = blockKey(a);
+    const b = (B.blocks || []).find((x) => blockKey(x) === k);
+    if (!b) { auto.push(k); continue; }
+    usedTheirs.add(k);
+    if (a.type === 'table') {
+      const merged = [...(a.rows || [])];
+      for (const ra of merged) auto.push(rowKey(a, ra));
+      for (const rb of b.rows || []) {
+        const ra = merged.find((x) => rowKey(a, x) === rowKey(a, rb));
+        if (!ra) { merged.push(rb); auto.push(rowKey(a, rb)); }
+        else if (ra.raw !== rb.raw) conflicts.push(`${rowKey(a, rb)}（内容不同）`);
+      }
+      a.rows = merged;
+    } else if (a.type === 'module') {
+      if ((a.lines || []).join('\n') !== (b.lines || []).join('\n')) conflicts.push(k);
+      else auto.push(k);
+    } else auto.push(k);
+  }
+  for (const b of B.blocks || []) {
+    const k = blockKey(b);
+    if (!usedTheirs.has(k)) { A.blocks.push(b); auto.push(k); }
+  }
+  A.version = SCHEMA_VERSION;
+
+  fs.copyFileSync(file, file + '.conflict.bak');
+  fs.writeFileSync(file, JSON.stringify(A, null, 1) + '\n');
+  console.log(`✓ 自动合并 ${auto.length} 项`);
+  if (conflicts.length) {
+    console.log(`✗ 需要人工处理 ${conflicts.length} 项：`);
+    conflicts.forEach((c) => console.log(`    ${c}`));
+    console.log('  保留了我方版本；改完再跑 luna gen');
+    console.log('[END]');
+    process.exit(1);
+  }
+  console.log('  下一步：luna gen 重新生成 CONTRACTS.md');
+  console.log('[END]');
 }
 
 // —————————————————————————————————— migrate
@@ -497,6 +579,11 @@ function cmdDoctor(root) {
 
   if (fs.existsSync(path.join(root, 'docs', 'contracts.json'))) out.push('✓ docs/contracts.json 存在');
   else if (isProject) out.push('! 没有 docs/contracts.json → luna import docs/CONTRACTS.md docs/contracts.json');
+
+  if (process.platform === 'win32' && root.length > 180) {
+    out.push(`! 当前路径 ${root.length} 字符，接近 Windows 260 上限`);
+    out.push('  → 移到 C:\\dev\\ 下，或开启长路径：注册表 LongPathsEnabled=1 且 git config core.longpaths true');
+  }
 
   if (fs.existsSync(path.join(root, '.git'))) {
     const hook = path.join(root, '.git', 'hooks', 'pre-commit');
@@ -811,10 +898,17 @@ if (cmd === 'init') {
 }
 
 if (cmd === 'add') {
-  const sub = rest[0];
-  const name = rest[1];
-  const flags = parseFlags(rest.slice(2));
-  cmdAdd(sub, name, flags, ROOT);
+  const a = rest.slice();
+  const root = takeRoot(a);
+  const sub = a[0];
+  const name = a[1];
+  const flags = parseFlags(a.slice(2));
+  cmdAdd(sub, name, flags, root);
+  process.exit(0);
+}
+
+if (cmd === 'resolve') {
+  cmdResolve(rest.find((x) => !x.startsWith('--')));
   process.exit(0);
 }
 
