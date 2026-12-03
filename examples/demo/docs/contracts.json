@@ -1,0 +1,70 @@
+{
+ "version": 2,
+ "blocks": [
+  {
+   "type": "raw",
+   "lines": [
+    "# CONTRACTS · demo",
+    "",
+    "> 示例项目：两个模块、两条事件。用于教程与 CI 回归。",
+    "",
+    "## 3. 事件表",
+    ""
+   ]
+  },
+  {
+   "type": "table",
+   "kind": "events",
+   "head": [
+    "| 事件 | 载荷 | 发送方 → 消费方 | 状态 |",
+    "| --- | --- | --- | --- |"
+   ],
+   "rows": [
+    {
+     "cells": [
+      "`game:start`",
+      "`{ wave }`",
+      "core → hud",
+      "ok"
+     ],
+     "raw": "| `game:start` | `{ wave }` | core → hud | ✅ |"
+    },
+    {
+     "cells": [
+      "`hud:toast`",
+      "`{ text }`",
+      "hud → （暂无消费方）",
+      "one-way"
+     ],
+     "raw": "| `hud:toast` | `{ text }` | hud → （暂无消费方） | ⚠️ |"
+    }
+   ]
+  },
+  {
+   "type": "raw",
+   "lines": [
+    "",
+    "## 4. 模块表",
+    ""
+   ]
+  },
+  {
+   "type": "module",
+   "title": "core（C0）",
+   "lines": [
+    "",
+    "`createCore(ctx) → { update }`",
+    ""
+   ]
+  },
+  {
+   "type": "module",
+   "title": "hud（D5）",
+   "lines": [
+    "",
+    "`createHud(ctx) → { update }`",
+    ""
+   ]
+  }
+ ]
+}

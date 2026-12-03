@@ -1,0 +1,7 @@
+{
+  "groups": {
+    "C0": ["core"],
+    "D5": ["hud"]
+  },
+  "entry": ["showcase"]
+}

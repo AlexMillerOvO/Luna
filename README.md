@@ -7,6 +7,7 @@
 不是提示词合集，是一套可执行的制度：谁写哪块、怎么派活、什么算做完、怎么证明它没坏。规则落在 `AGENTS.md`，契约落在 `docs/contracts.json`，两者都能被工具检查。
 
 > 只想读一份？[handbook.md](orchestration/handbook.md)，约 300 行，可以独立读完再决定要不要用。
+> 想直接动手？[TUTORIAL.md](TUTORIAL.md)，10 分钟从空目录到第一个模块通过闸门。
 
 ---
 
@@ -94,6 +95,7 @@ luna find <词> [--all]      # 检索文档
 luna get event:<名>         # 单条事件契约
 luna plan <模块>            # 生成 8 段派活包骨架
 luna add event <名> ...     # 往契约里加条目，自动重新生成 md
+luna resolve <契约>         # 合并契约冲突
 luna log add "<决策>"       # 记一条决策，自动编号
 luna commit --all -m "..."  # 先过闸门再提交
 ```
