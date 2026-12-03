@@ -62,7 +62,7 @@ node ../agents-luna/bin/luna.mjs commit --all -m "init"
 agents-luna/
 ├── AGENTS.md            # 唯一规则入口（宿主自动加载）
 ├── CLI.md               # 每个命令的边界、参数、退出码
-├── bin/luna.mjs         # CLI 本体（17 个命令）
+├── bin/luna.mjs         # CLI 本体（18 个命令）
 ├── src/blocks.mjs       # 契约 md ↔ json，往返逐字节一致
 ├── src/migrations.mjs   # schema 版本迁移链
 ├── tools/               # 自检、契约审计
@@ -93,6 +93,7 @@ luna status                 # 模块状态（读 docs/STATE.md）
 luna find <词> [--all]      # 检索文档
 luna get event:<名>         # 单条事件契约
 luna plan <模块>            # 生成 8 段派活包骨架
+luna add event <名> ...     # 往契约里加条目，自动重新生成 md
 luna log add "<决策>"       # 记一条决策，自动编号
 luna commit --all -m "..."  # 先过闸门再提交
 ```

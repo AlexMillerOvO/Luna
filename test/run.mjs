@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { migrate, MIGRATIONS } from '../src/migrations.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -359,6 +360,47 @@ test('migrate 对未知旧版本报错', () => {
   const r = run(['migrate', f]);
   eq(r.status, 1, '退出码');
   has(r.stdout + r.stderr, '缺少 v0');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('迁移链能真正执行一级（v1 → v2）', () => {
+  MIGRATIONS[1] = (m) => ({ ...m, version: 2, migrated: true });
+  try {
+    const { model, steps } = migrate({ version: 1, blocks: [] }, 2);
+    eq(model.version, 2, 'version');
+    eq(model.migrated, true, 'migrated');
+    eq(steps.length, 1, 'steps');
+  } finally { delete MIGRATIONS[1]; }
+});
+
+test('add event 追加后可从 json 查到', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-add-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  const r = run(['add', 'event', 'boom', '--payload', '{ x }', '--from', 'a', '--to', 'b'], dir);
+  eq(r.status, 0, 'add');
+  const g = run(['get', 'event:boom'], dir);
+  eq(g.status, 0, 'get');
+  has(g.stdout, 'boom');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('add module 写入后 md 里出现小节', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-add2-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'module', 'zx', '--group', 'D9'], dir).status, 0, 'add');
+  has(fs.readFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), 'utf8'), 'zx（D9）');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('add 拒绝重名', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-add3-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  const r = run(['add', 'module', 'a'], dir);
+  eq(r.status, 1, '退出码');
+  has(r.stdout + r.stderr, '模块已存在');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

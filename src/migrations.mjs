@@ -8,7 +8,7 @@
 import { SCHEMA_VERSION } from './blocks.mjs';
 
 // 例：2: (m) => ({ ...m, version: 2, 新字段 })   —— 目前只有 v1，没有迁移
-const MIGRATIONS = {};
+export const MIGRATIONS = {};
 
 export function migrate(model, target = SCHEMA_VERSION) {
   let m = model;

@@ -13,6 +13,7 @@
 //   luna doctor [root]              检查环境（node / git / 仓库 / 钩子），缺什么给装法
 //   luna commit [git-commit 参数]   先过闸门再提交；失败即中止，无需钩子
 //   luna migrate <contracts.json>   把旧版 schema 升到当前版本
+//   luna add event|module ...        向 contracts.json 追加条目并自动重新生成 md
 //   luna import <in.md> [out.json]  CONTRACTS.md -> 结构化 JSON
 //   luna gen <in.json> [out.md]     JSON -> CONTRACTS.md（应与原文逐字节一致）
 //   luna find <keyword> [root]      search markdown, print path:line + first line
@@ -56,6 +57,8 @@ function usage() {
   doctor [root]               check environment, print install hints
   commit [git args]           check then git commit (no hook needed)
   migrate <contracts.json>    upgrade schema version
+  add event <name> --payload --from --to [--status]
+  add module <name> [--group] [--signature]
   import <in.md> [out.json]   CONTRACTS.md -> JSON
   gen <in.json> [out.md]      JSON -> CONTRACTS.md
   find <keyword> [root]       search docs; --all = whole repo, --max=N
@@ -366,6 +369,67 @@ function cmdPlan(name, root) {
 [END] 骨架已生成，尖括号处必须填完再发`);
 }
 
+// —————————————————————————————————— add
+const STATUS_MARK = { ok: '✅', 'one-way': '⚠️', pending: '🔧' };
+
+function parseFlags(args) {
+  const out = {};
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a.startsWith('--')) {
+      const k = a.slice(2);
+      const v = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true;
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function saveModel(root, model) {
+  const cj = path.join(root, 'docs', 'contracts.json');
+  fs.writeFileSync(cj, JSON.stringify(model, null, 1) + '\n');
+  const md = render(model);
+  fs.writeFileSync(path.join(root, 'docs', 'CONTRACTS.md'), md);
+}
+
+function cmdAdd(sub, name, flags, root) {
+  if (!sub || !name) { usage(); process.exit(2); }
+  const model = loadModel(root);
+  if (!model) die('没有可用的 docs/contracts.json；先 luna init 或 luna import', 2);
+
+  if (sub === 'event') {
+    const tbl = model.blocks.find((b) => b.type === 'table' && b.kind === 'events');
+    if (!tbl) die('contracts.json 里没有事件表');
+    if (eventIndex(model).has(name)) die(`事件已存在：${name}`);
+    const payload = flags.payload ? String(flags.payload) : '`{}`';
+    const from = flags.from || '<发送方>';
+    const to = String(flags.to || '<消费方>');
+    const status = STATUS_MARK[flags.status || 'ok'];
+    if (!status) die(`未知状态 ${flags.status}（可选 ok / one-way / pending）`, 2);
+    const cells = ['`' + name + '`', payload, `${from} → ${to}`, status];
+    tbl.rows.push({ cells, raw: '| ' + cells.join(' | ') + ' |' });
+    saveModel(root, model);
+    console.log(`✓ 事件 ${name} 已加入，CONTRACTS.md 已重新生成`);
+    console.log(`  记得在代码里 emit / on，否则 check 会把它算作幽灵事件`);
+    console.log('[END]');
+    return;
+  }
+
+  if (sub === 'module') {
+    if (model.blocks.some((b) => b.type === 'module' && b.title.split('（')[0].trim() === name)) die(`模块已存在：${name}`);
+    const group = flags.group ? String(flags.group) : 'D1';
+    const sig = flags.signature ? String(flags.signature) : `create${name[0].toUpperCase() + name.slice(1)}(ctx) → { update }`;
+    model.blocks.push({ type: 'module', title: `${name}（${group}）`, lines: ['', '`' + sig + '`', ''] });
+    saveModel(root, model);
+    console.log(`✓ 模块 ${name}（${group}）已加入，CONTRACTS.md 已重新生成`);
+    console.log(`  记得建 src/${name}/index.js 并导出工厂，否则 check 会红`);
+    console.log('[END]');
+    return;
+  }
+
+  die(`未知子命令 ${sub}（可选 event / module）`, 2);
+}
+
 // —————————————————————————————————— migrate
 function cmdMigrate(file) {
   if (!file) { usage(); process.exit(2); }
@@ -558,7 +622,21 @@ function cmdInit(dir, opts) {
   // json 缺失时从现有 md 反推，保证从第一天起两者一致
   const cj = path.join(docs, 'contracts.json');
   if (!fs.existsSync(cj) || opts.force) {
-    const model = parse(fs.readFileSync(cm, 'utf8'));
+    const depsFile = path.join(target, '.audit-deps.json');
+  if (!fs.existsSync(depsFile) || opts.force) {
+    fs.writeFileSync(depsFile, JSON.stringify({
+      groups: {
+        D1: ['render', 'mats'],
+        D2: ['geo', 'world', 'props', 'level'],
+        D3: ['weapon', 'enemies', 'fx'],
+        D4: ['physics', 'player', 'combat', 'input'],
+        D5: ['audio', 'hud', 'game'],
+      },
+      entry: ['core', 'showcase'],
+    }, null, 2) + '\n');
+  }
+
+  const model = parse(fs.readFileSync(cm, 'utf8'));
     fs.writeFileSync(cj, JSON.stringify(model, null, 1) + '\n');
   } else {
     kept.push(posix(path.relative(target, cj)));
@@ -729,6 +807,14 @@ if (cmd === 'init') {
   const a = rest.filter((x) => !x.startsWith('--'));
   const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
   cmdInit(a[0], opts);
+  process.exit(0);
+}
+
+if (cmd === 'add') {
+  const sub = rest[0];
+  const name = rest[1];
+  const flags = parseFlags(rest.slice(2));
+  cmdAdd(sub, name, flags, ROOT);
   process.exit(0);
 }
 

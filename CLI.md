@@ -19,6 +19,19 @@ luna commit [--all] [git commit 的参数...]
 
 **为什么不用钩子**：钩子依赖 shell、可执行位和用户是否装过，Windows 上还容易被 CRLF 或权限问题静默跳过。把闸门放进"提交"这个动作里，平台无关、不会静默失效。钩子仍可用（团队场景），但不是必需。
 
+## add —— 追加契约条目
+
+```bash
+luna add event <name> --payload "{...}" --from <模块> --to <模块[,模块]> [--status ok|one-way|pending]
+luna add module <name> [--group D1] [--signature "createX(ctx) → {...}"]
+```
+
+直接改 `docs/contracts.json` 并重新生成 `CONTRACTS.md`，不用手写 `cells` 和 `raw`。
+
+- 重名直接拒绝（事件名、模块名都查）。
+- 加事件后记得在代码里 `emit` / `on`，否则 `check` 会把它算作幽灵事件。
+- 加模块后记得建 `src/<name>/index.js` 并导出工厂，否则模块表检查会红。
+
 ## migrate —— 契约版本升级
 
 ```bash
