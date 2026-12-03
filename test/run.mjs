@@ -543,6 +543,7 @@ test('set 修改状态且保持缩进', () => {
   eq(after.split('\n').length, before.split('\n').length, '行数');
   if (!/^ "version"/m.test(after)) throw new Error('缩进被改');
   has(after, 'one-way');
+  if (fs.existsSync(j + '.bak')) throw new Error('不该留 .bak');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

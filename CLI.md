@@ -53,7 +53,8 @@ luna set event <name> --payload "{ ... }"
 luna set event <name> --from <模块> --to <模块[,模块]>
 ```
 
-只改 `docs/contracts.json` 里对应那一行并重新生成 md，**保持文件原有缩进**（不会整份重排）。原文件备份 `.bak`。
+只改 `docs/contracts.json` 里对应那一行并重新生成 md，**保持文件原有缩进**（不会整份重排）。
+不写 `.bak`——改动只有一两行，git 历史就是备份，避免残留文件。
 
 适合“状态过时”“载荷加字段”这类修改——以前只能手改 JSON，容易把缩进改坏、产生几百行假 diff。
 

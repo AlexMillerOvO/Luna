@@ -359,7 +359,7 @@ function cmdPlan(name, root) {
 
   console.log(`# 派活包 · ${name}
 
-1. 任务 ID：${group}-${name}-${today().replace(/-/g, '')}
+1. 任务 ID：${group}-${name}-${today().slice(5).replace('-', '')}
 2. 目标：<待填：一句话说清行为，不写"优化一下">
 3. 现状与根因：<待填：文件 + 行号；写不出位置就说明还没定位，不要发>
 4. 改动范围
@@ -556,7 +556,6 @@ function cmdSet(sub, name, flags, root) {
   row.raw = after;
 
   const indent = detectIndent(rawText);
-  fs.copyFileSync(cj, cj + '.bak');
   fs.writeFileSync(cj, JSON.stringify(model, null, indent) + '\n');
   fs.writeFileSync(path.join(root, 'docs', 'CONTRACTS.md'), render(model));
   console.log(`✓ 事件 ${name} 已更新：${before.trim()} → ${row.raw.trim()}`);
