@@ -106,6 +106,8 @@ luna commit --all -m "..."  # 先过闸门再提交
 
 `主.次.修`：结构大改 / 功能更新 / 修 bug。当前 `v0.2.1`。
 
+**版本号由发布者指定**。1.0 之前属前期开发，提交不自动递增 `package.json` 的 `version`，也不自动打 tag——等发布者给号。
+
 契约 schema 有独立版本号（`contracts.json` 的 `version`），升级用 `luna migrate`，会先备份。规则见 `orchestration/03_contracts.md`。
 
 ## 许可
