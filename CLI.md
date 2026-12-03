@@ -28,6 +28,8 @@ luna add module <name> [--group D1] [--signature "createX(ctx) → {...}"]
 
 直接改 `docs/contracts.json` 并重新生成 `CONTRACTS.md`，不用手写 `cells` 和 `raw`。
 
+`--payload` 不写反引号也行，工具会自动包一层，保持和其它事件一致的代码样式。
+
 - 重名直接拒绝（事件名、模块名都查）。
 - 加事件后记得在代码里 `emit` / `on`，否则 `check` 会把它算作幽灵事件。
 - 加模块后记得建 `src/<name>/index.js` 并导出工厂，否则模块表检查会红。
@@ -120,6 +122,11 @@ luna status [root]
 
 读 `docs/STATE.md` 的「模块 / 状态 / 负责 / 最近验收」表，输出前 20 行 + 状态统计。表头必须是 `| 模块 | 状态 |`。
 
+`--check` 额外查两件能自动判断的事，只报 `!` 警告、不改文件、退出 0：
+
+- 模块行是否有对应实现（用工厂名反查 `src/*/`，所以 `level → src/world/` 也能找到）；
+- 欠账里提到的事件是否已经两端接通（`未接` / `无发送` 这类记录过时了）。
+
 ## plan —— 派活包骨架
 
 ```bash
@@ -128,7 +135,7 @@ luna plan <module> [root]
 
 从 `contracts.json`（或 `CONTRACTS.md`）取模块签名与分组，从 `STATE.md` 取当前状态与最近验收，生成 8 段派活包，`<待填>` 处需人补。模块不存在时退出 1 并提示用 `find` 查。
 
-`4. 改动范围` 里的目录是猜的（`src/<name>/` 存在才填），否则留占位——宁空不猜。
+`4. 改动范围` 的目录优先用 `src/<name>/`；名字和目录不一致时（`level → src/world/`），从模块签名里的工厂名反查 `src/*/*.js`，找不到才留占位。
 
 ## log —— 决策编号
 

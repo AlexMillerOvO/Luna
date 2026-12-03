@@ -90,7 +90,7 @@ agents-luna/
 ```bash
 luna doctor                 # 环境自检
 luna check [--json]         # 跑闸门
-luna status                 # 模块状态（读 docs/STATE.md）
+luna status [--check]       # 模块状态；--check 报过时欠账
 luna find <词> [--all]      # 检索文档
 luna get event:<名>         # 单条事件契约
 luna plan <模块>            # 生成 8 段派活包骨架

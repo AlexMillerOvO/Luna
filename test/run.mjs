@@ -579,6 +579,38 @@ test('log add 支持填写正文', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('plan 用工厂名反查模块目录', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-dir-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src', 'world'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'world', 'level.js'), 'export function createLevel(ctx) { return {}; }\n');
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'module', 'level', '--group', 'D2', '--signature', 'createLevel(ctx) → { root }'], dir).status, 0, 'add');
+  const r = run(['plan', 'level'], dir);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, 'src/world/');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('add payload 自动包反引号', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-pay-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'event', 'k', '--payload', '{ a }', '--from', 'x', '--to', 'y'], dir).status, 0, 'add');
+  has(fs.readFileSync(path.join(dir, 'docs', 'CONTRACTS.md'), 'utf8'), '`{ a }`');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('status --check 报出过时欠账', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-sc-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  fs.appendFileSync(path.join(dir, 'docs', 'STATE.md'), '\n| 事件 `ping` | 有监听无发送 |\n');
+  const r = run(['status', '--check'], dir);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '欠账可能过时');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

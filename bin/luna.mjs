@@ -161,6 +161,47 @@ function cmdCheck(root, asJson) {
 }
 
 // —————————————————————————————————— status
+// status --check：只做两件能自动判断的事
+// 1) STATE 的模块行是否都有实现；2) 欠账里提到的事件是否已两端接通
+function statusCheck(root) {
+  const st = path.join(root, 'docs', 'STATE.md');
+  if (!fs.existsSync(st)) die('没有 docs/STATE.md', 2);
+  const text = fs.readFileSync(st, 'utf8');
+  const warns = [];
+
+  const model = loadModel(root);
+  const blocks = model ? model.blocks.filter((b) => b.type === 'module') : [];
+  for (const b of blocks) {
+    const name = b.title.split('（')[0].trim();
+    const dir = findModuleDir(root, name, b);
+    if (dir.startsWith('<')) warns.push(`模块 ${name} 找不到实现目录`);
+  }
+
+  const emits = new Set();
+  const ons = new Set();
+  for (const f of walk(path.join(root, 'src'), [], 0, true)) {
+    const code = fs.readFileSync(f, 'utf8');
+    for (const m of code.matchAll(/events\.emit\(\s*['"]([\w:-]+)['"]/g)) emits.add(m[1]);
+    for (const m of code.matchAll(/events\.on\(\s*['"]([\w:-]+)['"]/g)) ons.add(m[1]);
+  }
+  const md = fs.readFileSync(path.join(root, 'docs', 'CONTRACTS.md'), 'utf8');
+  const docEvents = new Set([...md.matchAll(/^\|\s*`([a-zA-Z][\w:-]*)`\s*\|/gm)].map((m) => m[1]));
+
+  const debts = text.split('\n').filter((l) => l.startsWith('|') && /未接|未实现|无发送|无监听/.test(l));
+  for (const line of debts) {
+    for (const m of line.matchAll(/`([a-zA-Z][\w:-]*)`/g)) {
+      const id = m[1];
+      if (docEvents.has(id) && emits.has(id) && ons.has(id)) {
+        warns.push(`欠账可能过时：${id} 代码已两端接通`);
+      }
+    }
+  }
+
+  if (!warns.length) console.log('✓ STATE 无自相矛盾');
+  for (const w of [...new Set(warns)]) console.log(`! ${w}`);
+  console.log(`[END] 模块 ${blocks.length} 个，欠账 ${debts.length} 条`);
+}
+
 function cmdStatus(root) {
   const p = path.join(root, 'docs', 'STATE.md');
   if (!fs.existsSync(p)) die('找不到 docs/STATE.md（请在项目根执行）');
@@ -347,13 +388,37 @@ function moduleBlock(root, name) {
   return { title: lines[i].replace(/^###\s+/, '').trim(), lines: body };
 }
 
+// 模块名与目录名不一定相同（level → src/world/），用工厂名反查
+function findModuleDir(root, name, blk) {
+  if (fs.existsSync(path.join(root, 'src', name))) return `src/${name}/`;
+  const sig = (blk.lines || []).join('\n');
+  const m = sig.match(/create([A-Z]\w*)\s*\(/);
+  if (m) {
+    const factory = 'create' + m[1];
+    const srcDir = path.join(root, 'src');
+    if (fs.existsSync(srcDir)) {
+      for (const d of fs.readdirSync(srcDir)) {
+        const dir = path.join(srcDir, d);
+        let files = [];
+        try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')); } catch { continue; }
+        for (const f of files) {
+          try {
+            if (fs.readFileSync(path.join(dir, f), 'utf8').includes(factory)) return `src/${d}/`;
+          } catch { /* 不可读，跳过 */ }
+        }
+      }
+    }
+  }
+  return '<待填：模块目录>';
+}
+
 function cmdPlan(name, root) {
   if (!name) { usage(); process.exit(2); }
   const blk = moduleBlock(root, name);
   if (!blk) die(`契约里没有模块 ${name}（用 luna find ${name} 找）`);
   const st = stateRow(root, name);
   const group = (blk.title.match(/D\d/) || ['<组>'])[0];
-  const dir = fs.existsSync(path.join(root, 'src', name)) ? `src/${name}/` : '<待填：模块目录>';
+  const dir = findModuleDir(root, name, blk);
   const gate = st ? st.gate : '<待填>';
   const status = st ? st.status : '<未知>';
 
@@ -411,7 +476,8 @@ function cmdAdd(sub, name, flags, root) {
     const tbl = model.blocks.find((b) => b.type === 'table' && b.kind === 'events');
     if (!tbl) die('contracts.json 里没有事件表');
     if (eventIndex(model).has(name)) die(`事件已存在：${name}`);
-    const payload = flags.payload ? String(flags.payload) : '`{}`';
+    const given = flags.payload ? String(flags.payload) : '{}';
+    const payload = given.startsWith('`') ? given : '`' + given + '`';
     const from = flags.from || '<发送方>';
     const to = String(flags.to || '<消费方>');
     const status = flags.status || 'ok';
@@ -544,7 +610,10 @@ function cmdSet(sub, name, flags, root) {
     if (!STATUS_ENUM.has(String(flags.status))) die(`未知状态 ${flags.status}（ok / one-way / pending）`, 2);
     row.cells[3] = String(flags.status);
   }
-  if (flags.payload) row.cells[1] = String(flags.payload);
+  if (flags.payload) {
+    const given = String(flags.payload);
+    row.cells[1] = given.startsWith('`') ? given : '`' + given + '`';
+  }
   if (flags.from || flags.to) {
     const flow = row.cells[2].split('→');
     const from = flags.from ? String(flags.from) : flow[0].trim();
@@ -1019,7 +1088,7 @@ const rootArg = last && fs.existsSync(last) && fs.statSync(last).isDirectory()
   ? path.resolve(positional.pop()) : ROOT;
 
 if (cmd === 'check') cmdCheck(rootArg, flags.includes('--json'));
-else if (cmd === 'status') cmdStatus(rootArg);
+else if (cmd === 'status') { if (rest.includes('--check')) statusCheck(rootArg); else cmdStatus(rootArg); }
 else if (cmd === 'rules') cmdRules(rootArg);
 else if (cmd === 'find') {
   const flags = rest.filter((x) => x.startsWith('--'));
