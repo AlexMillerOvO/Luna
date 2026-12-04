@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>luna · 多智能体编排台</title>
+<style>
+  :root{
+    --bg:#05070A;
+    --bg2:#080B0F;
+    --panel:rgba(10,14,18,.78);
+    --panel-solid:#0A0E12;
+    --line:rgba(95,214,232,.14);
+    --line-soft:rgba(233,229,220,.07);
+    --text:#E9E5DC;
+    --dim:#7B8380;
+    --dim2:#4C535A;
+    --cyan:#5FD6E8;
+    --amber:#FF9B45;
+    --green:#4ADE80;
+    --red:#E5484D;
+    --sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    --mono:"SF Mono",Consolas,"Cascadia Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    font-size:13px;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* ── 背景层 ── */
+  .bg{position:fixed;inset:0;pointer-events:none;z-index:0}
+  .bg::before{
+    content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(900px 520px at 12% -10%, rgba(95,214,232,.10), transparent 62%),
+      radial-gradient(760px 480px at 92% 108%, rgba(255,155,69,.07), transparent 60%);
+  }
+  .bg::after{
+    content:"";position:absolute;inset:-40%;
+    background-image:
+      linear-gradient(rgba(95,214,232,.045) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(95,214,232,.045) 1px,transparent 1px);
+    background-size:64px 64px;
+    transform:perspective(700px) rotateX(56deg);
+    mask-image:linear-gradient(to bottom,transparent 8%,#000 48%,transparent 92%);
+    animation:drift 28s linear infinite;
+    opacity:.55;
+  }
+  @keyframes drift{to{background-position:0 64px,64px 0}}
+  .scan{
+    position:fixed;inset:0;z-index:60;pointer-events:none;
+    background:repeating-linear-gradient(to bottom,rgba(255,255,255,.014) 0 1px,transparent 1px 3px);
+    mix-blend-mode:overlay;
+  }
+
+  /* ── 骨架 ── */
+  .app{
+    position:relative;z-index:1;height:100%;
+    display:grid;
+    grid-template-columns:236px minmax(0,1fr) 306px;
+    grid-template-rows:50px minmax(0,1fr) 30px;
+    grid-template-areas:"top top top" "rail chat agents" "status status status";
+    gap:0;
+  }
+
+  /* ── 顶栏 ── */
+  .top{
+    grid-area:top;display:flex;align-items:center;gap:14px;padding:0 16px;
+    border-bottom:1px solid var(--line-soft);
+    background:linear-gradient(180deg,rgba(10,14,18,.9),rgba(6,8,10,.55));
+    backdrop-filter:blur(6px);
+  }
+  .mark{width:22px;height:22px;flex:0 0 22px;position:relative}
+  .mark svg{display:block;width:22px;height:22px}
+  .mark::after{
+    content:"";position:absolute;inset:-5px;border-radius:50%;
+    background:radial-gradient(circle,rgba(95,214,232,.32),transparent 68%);
+    animation:halo 3.4s ease-in-out infinite;
+  }
+  @keyframes halo{0%,100%{opacity:.35;transform:scale(.9)}50%{opacity:.8;transform:scale(1.08)}}
+  .brand{font-family:var(--mono);font-size:12.5px;letter-spacing:.26em;color:var(--text)}
+  .brand b{color:var(--cyan);font-weight:400}
+  .ver{font-family:var(--mono);font-size:10px;color:var(--dim2);letter-spacing:.08em;padding-left:2px}
+  .crumb{
+    display:flex;align-items:center;gap:8px;margin-left:10px;padding-left:16px;
+    border-left:1px solid var(--line-soft);
+    font-family:var(--mono);font-size:11.5px;color:var(--dim);
+  }
+  .crumb .p{color:var(--text)}
+  .crumb .sep{color:var(--dim2)}
+  .top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .gatebar{display:flex;gap:6px}
+  .gate{
+    display:flex;align-items:center;gap:6px;padding:4px 9px;
+    border:1px solid var(--line);border-radius:2px;
+    font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--dim);
+    cursor:pointer;transition:.18s;user-select:none;background:rgba(95,214,232,.03)
+  }
+  .gate:hover{border-color:rgba(95,214,232,.4);color:var(--text);background:rgba(95,214,232,.08)}
+  .gate .dot{width:5px;height:5px;border-radius:50%;background:var(--dim2)}
+  .gate.ok .dot{background:var(--green);box-shadow:0 0 7px rgba(74,222,128,.8)}
+  .gate.bad .dot{background:var(--red);box-shadow:0 0 7px rgba(229,72,77,.8)}
+  .gate.bad{color:#F08C8F;border-color:rgba(229,72,77,.3)}
+  .clock{font-family:var(--mono);font-size:11px;color:var(--dim2);letter-spacing:.1em;min-width:74px;text-align:right}
+
+  /* ── 左栏：项目 ── */
+  .rail{
+    grid-area:rail;border-right:1px solid var(--line-soft);
+    display:flex;flex-direction:column;min-height:0;
+    background:linear-gradient(180deg,rgba(10,14,18,.5),transparent 40%);
+  }
+  .sect{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 14px 8px;font-family:var(--mono);font-size:9.5px;
+    letter-spacing:.22em;color:var(--dim2)
+  }
+  .sect .n{color:var(--cyan);opacity:.7}
+  .proj-list{overflow-y:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:2px}
+  .proj{
+    position:relative;padding:9px 10px 9px 12px;border-radius:3px;cursor:pointer;
+    border:1px solid transparent;transition:.16s;
+  }
+  .proj:hover{background:rgba(95,214,232,.045);border-color:rgba(95,214,232,.12)}
+  .proj.active{background:rgba(95,214,232,.08);border-color:rgba(95,214,232,.26)}
+  .proj.active::before{
+    content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;
+    background:var(--cyan);box-shadow:0 0 9px var(--cyan)
+  }
+  .proj .name{font-size:12.5px;color:var(--text);letter-spacing:.01em}
+  .proj.active .name{color:#fff}
+  .proj .path{font-family:var(--mono);font-size:9.5px;color:var(--dim2);margin-top:3px;letter-spacing:.02em}
+  .proj .meta{display:flex;align-items:center;gap:7px;margin-top:6px;font-family:var(--mono);font-size:9px;color:var(--dim)}
+  .proj .meta .g{display:flex;gap:2.5px}
+  .proj .meta .g i{width:3px;height:9px;background:var(--dim2);border-radius:.5px}
+  .proj .meta .g i.on{background:var(--cyan);box-shadow:0 0 5px rgba(95,214,232,.55)}
+  .proj .meta .g i.on.warn{background:var(--amber);box-shadow:0 0 5px rgba(255,155,69,.55)}
+  .rail-foot{margin-top:auto;padding:12px;border-top:1px solid var(--line-soft)}
+  .btn{
+    width:100%;padding:8px;background:transparent;color:var(--dim);
+    border:1px dashed rgba(95,214,232,.24);border-radius:2px;cursor:pointer;
+    font-family:var(--mono);font-size:10px;letter-spacing:.14em;transition:.18s
+  }
+  .btn:hover{color:var(--cyan);border-color:rgba(95,214,232,.55);background:rgba(95,214,232,.06)}
+
+  /* ── 中栏：对话 ── */
+  .chat{grid-area:chat;display:flex;flex-direction:column;min-height:0;position:relative}
+  .chat-head{
+    display:flex;align-items:center;gap:10px;padding:10px 18px;
+    border-bottom:1px solid var(--line-soft);min-height:42px
+  }
+  .chat-title{font-size:12.5px;color:var(--text);letter-spacing:.02em}
+  .chat-title .mono{font-family:var(--mono);font-size:10.5px;color:var(--dim2);margin-left:8px}
+  .filterchip{
+    display:none;align-items:center;gap:7px;padding:3px 8px;border-radius:2px;
+    background:rgba(255,155,69,.1);border:1px solid rgba(255,155,69,.32);
+    font-family:var(--mono);font-size:10px;color:var(--amber);cursor:pointer
+  }
+  .filterchip.show{display:flex}
+  .chat-head .right{margin-left:auto;display:flex;gap:6px}
+  .ghost{
+    padding:4px 10px;background:transparent;border:1px solid var(--line-soft);border-radius:2px;
+    color:var(--dim);font-family:var(--mono);font-size:10px;letter-spacing:.08em;cursor:pointer;transition:.16s
+  }
+  .ghost:hover{color:var(--cyan);border-color:rgba(95,214,232,.34);background:rgba(95,214,232,.05)}
+
+  .stream{flex:1;overflow-y:auto;padding:18px 18px 8px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+  .stream::-webkit-scrollbar,.proj-list::-webkit-scrollbar,.roster::-webkit-scrollbar{width:6px}
+  .stream::-webkit-scrollbar-thumb,.proj-list::-webkit-scrollbar-thumb,.roster::-webkit-scrollbar-thumb{
+    background:rgba(95,214,232,.18);border-radius:3px
+  }
+  .stream::-webkit-scrollbar-track{background:transparent}
+
+  .row{display:flex;gap:10px;animation:rise .34s cubic-bezier(.2,.7,.3,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+  .row.user{justify-content:flex-end}
+  .avatar{
+    flex:0 0 26px;width:26px;height:26px;border-radius:3px;display:grid;place-items:center;
+    font-family:var(--mono);font-size:9.5px;letter-spacing:.02em;
+    background:rgba(95,214,232,.09);border:1px solid rgba(95,214,232,.28);color:var(--cyan)
+  }
+  .avatar.c0{background:rgba(255,155,69,.1);border-color:rgba(255,155,69,.34);color:var(--amber)}
+  .avatar.d3{background:rgba(95,214,232,.06);border-color:rgba(95,214,232,.2);color:#9FE4F0}
+  .body{max-width:min(660px,86%);display:flex;flex-direction:column;gap:5px}
+  .who{font-family:var(--mono);font-size:9.5px;color:var(--dim2);letter-spacing:.1em}
+  .who b{color:var(--dim);font-weight:400}
+  .bubble{
+    padding:9px 12px;border-radius:3px;line-height:1.72;font-size:13px;
+    background:rgba(233,229,220,.035);border:1px solid var(--line-soft);color:var(--text)
+  }
+  .row.user .bubble{background:rgba(95,214,232,.085);border-color:rgba(95,214,232,.24)}
+  .bubble .k{color:var(--cyan);font-family:var(--mono);font-size:12px}
+  .bubble .a{color:var(--amber);font-family:var(--mono);font-size:12px}
+
+  .sys{
+    display:flex;align-items:baseline;gap:8px;padding-left:36px;
+    font-family:var(--mono);font-size:10.5px;color:var(--dim);letter-spacing:.02em;
+    animation:rise .3s ease both
+  }
+  .sys::before{content:"»";color:var(--cyan);opacity:.65}
+  .sys .ok{color:var(--green)}
+  .sys .bad{color:var(--red)}
+  .sys .num{color:var(--text)}
+
+  .term{
+    padding:10px 12px;border-radius:3px;background:rgba(0,0,0,.42);
+    border:1px solid var(--line-soft);font-family:var(--mono);font-size:11px;
+    line-height:1.85;color:var(--dim);white-space:pre-wrap;
+  }
+  .term .p{color:var(--cyan)}
+  .term .ok{color:var(--green)}
+  .term .er{color:var(--red)}
+  .term .hi{color:var(--text)}
+
+  /* 派活包卡片 */
+  .card{
+    border:1px solid rgba(95,214,232,.22);border-radius:3px;overflow:hidden;
+    background:linear-gradient(180deg,rgba(95,214,232,.055),rgba(10,14,18,.4))
+  }
+  .card-h{
+    display:flex;align-items:center;gap:9px;padding:8px 12px;
+    border-bottom:1px solid rgba(95,214,232,.16);cursor:pointer
+  }
+  .card-h .tag{
+    font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--cyan);
+    padding:2px 6px;border:1px solid rgba(95,214,232,.3);border-radius:2px
+  }
+  .card-h .t{font-size:12px;color:var(--text)}
+  .card-h .chev{margin-left:auto;color:var(--dim2);font-family:var(--mono);font-size:10px;transition:.2s}
+  .card.closed .chev{transform:rotate(-90deg)}
+  .card-b{padding:4px 12px 10px;display:grid;gap:0}
+  .card.closed .card-b{display:none}
+  .kv{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:5px 0;border-bottom:1px dashed rgba(233,229,220,.055)}
+  .kv:last-child{border-bottom:0}
+  .kv .k2{font-family:var(--mono);font-size:9.5px;color:var(--dim2);letter-spacing:.08em;padding-top:2px}
+  .kv .v{font-size:11.5px;line-height:1.7;color:#CFCBC2}
+  .kv .v code{font-family:var(--mono);font-size:11px;color:var(--cyan)}
+
+  /* 输入区 */
+  .composer{padding:10px 18px 14px;border-top:1px solid var(--line-soft)}
+  .quick{display:flex;gap:6px;margin-bottom:8px}
+  .quick button{
+    padding:4px 10px;background:rgba(95,214,232,.05);border:1px solid var(--line);
+    border-radius:2px;color:var(--dim);font-family:var(--mono);font-size:10px;
+    letter-spacing:.06em;cursor:pointer;transition:.16s
+  }
+  .quick button:hover{color:var(--cyan);border-color:rgba(95,214,232,.4);background:rgba(95,214,232,.1)}
+  .inputwrap{
+    display:flex;align-items:flex-end;gap:10px;padding:9px 12px;
+    border:1px solid var(--line);border-radius:3px;background:rgba(0,0,0,.32);
+    transition:.2s
+  }
+  .inputwrap:focus-within{border-color:rgba(95,214,232,.42);box-shadow:0 0 0 1px rgba(95,214,232,.12),0 0 26px -12px rgba(95,214,232,.5)}
+  .inputwrap textarea{
+    flex:1;resize:none;background:transparent;border:0;outline:0;color:var(--text);
+    font-family:var(--sans);font-size:13px;line-height:1.6;max-height:110px;min-height:20px
+  }
+  .inputwrap textarea::placeholder{color:var(--dim2)}
+  .send{
+    flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 12px;
+    background:rgba(95,214,232,.12);border:1px solid rgba(95,214,232,.4);border-radius:2px;
+    color:var(--cyan);font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;cursor:pointer;transition:.16s
+  }
+  .send:hover{background:rgba(95,214,232,.22);box-shadow:0 0 18px -6px rgba(95,214,232,.7)}
+  .hintline{display:flex;gap:12px;margin-top:7px;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+  .hintline kbd{
+    padding:1px 5px;border:1px solid var(--line-soft);border-radius:2px;
+    font-family:var(--mono);font-size:9px;color:var(--dim)
+  }
+
+  /* ── 右栏：智能体管辖 ── */
+  .agents{
+    grid-area:agents;border-left:1px solid var(--line-soft);display:flex;flex-direction:column;min-height:0;
+    background:linear-gradient(180deg,rgba(10,14,18,.5),transparent 42%)
+  }
+  .roster{overflow-y:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:2px}
+  .ag{
+    position:relative;display:flex;align-items:center;gap:9px;padding:8px 9px;border-radius:3px;
+    border:1px solid transparent;cursor:pointer;transition:.16s
+  }
+  .ag:hover{background:rgba(95,214,232,.05);border-color:rgba(95,214,232,.14)}
+  .ag.active{background:rgba(95,214,232,.08);border-color:rgba(95,214,232,.3)}
+  .ag .code{
+    flex:0 0 24px;width:24px;height:24px;display:grid;place-items:center;border-radius:2px;
+    font-family:var(--mono);font-size:9.5px;background:rgba(233,229,220,.05);
+    border:1px solid var(--line-soft);color:var(--dim)
+  }
+  .ag.active .code{color:var(--cyan);border-color:rgba(95,214,232,.42);background:rgba(95,214,232,.1)}
+  .ag.c0 .code{color:var(--amber);border-color:rgba(255,155,69,.3)}
+  .ag .info{flex:1;min-width:0}
+  .ag .nm{font-size:12px;color:var(--text);display:flex;align-items:center;gap:6px}
+  .ag .dir{font-family:var(--mono);font-size:9px;color:var(--dim2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st{width:6px;height:6px;border-radius:50%;flex:0 0 6px}
+  .st.run{background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.9);animation:pulse 1.8s infinite}
+  .st.idle{background:var(--dim2)}
+  .st.wait{background:var(--amber);box-shadow:0 0 8px rgba(255,155,69,.9)}
+  .st.done{background:var(--cyan);box-shadow:0 0 8px rgba(95,214,232,.8)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.28}}
+
+  .detail{margin:0 10px 10px;padding:10px;border:1px solid var(--line);border-radius:3px;background:rgba(0,0,0,.28)}
+  .detail .dh{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .detail .dh .code{font-family:var(--mono);font-size:11px;color:var(--cyan)}
+  .detail .dh .nm{font-size:12px;color:var(--text)}
+  .detail .dh .st2{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:.1em;color:var(--dim)}
+  .meter{height:3px;background:rgba(233,229,220,.08);border-radius:2px;overflow:hidden;margin:7px 0 9px}
+  .meter i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),#8FE9F5);box-shadow:0 0 10px rgba(95,214,232,.7);transition:width .6s ease}
+  .dl{display:grid;gap:5px;font-size:10.5px;line-height:1.6}
+  .dl .r{display:grid;grid-template-columns:52px 1fr;gap:8px}
+  .dl .k3{font-family:var(--mono);font-size:9px;color:var(--dim2);letter-spacing:.08em;padding-top:1px}
+  .dl .v3{color:#BFBBB3}
+  .dl .v3 code{font-family:var(--mono);font-size:10px;color:var(--cyan)}
+
+  .gates-box{margin-top:auto;padding:10px 12px;border-top:1px solid var(--line-soft)}
+  .gates-box .gh{display:flex;align-items:center;justify-content:space-between;font-family:var(--mono);font-size:9px;letter-spacing:.16em;color:var(--dim2);margin-bottom:8px}
+  .gl{display:grid;gap:5px}
+  .gl .g-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+  .gl .g-row .bar{flex:1;height:2px;background:rgba(233,229,220,.07);border-radius:2px;overflow:hidden}
+  .gl .g-row .bar i{display:block;height:100%;width:0;transition:width .8s ease}
+  .gl .g-row.ok{color:#A9D8AF}
+  .gl .g-row.ok .bar i{background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.6)}
+  .gl .g-row.bad{color:#E39A9C}
+  .gl .g-row.bad .bar i{background:var(--red);box-shadow:0 0 8px rgba(229,72,77,.6)}
+  .gl .g-row .pct{font-family:var(--mono);font-size:9px;color:var(--dim2);width:28px;text-align:right}
+
+  /* ── 底栏 ── */
+  .status{
+    grid-area:status;display:flex;align-items:center;gap:16px;padding:0 16px;
+    border-top:1px solid var(--line-soft);font-family:var(--mono);font-size:10px;color:var(--dim2);
+    letter-spacing:.06em;background:rgba(6,8,10,.6)
+  }
+  .status .live{display:flex;align-items:center;gap:6px;color:var(--dim)}
+  .status .live i{width:5px;height:5px;border-radius:50%;background:var(--green);box-shadow:0 0 8px rgba(74,222,128,.9);animation:pulse 2.4s infinite}
+  .status .sep{color:rgba(233,229,220,.12)}
+  .status .right{margin-left:auto;display:flex;gap:14px}
+
+  /* 打字指示 */
+  .typing{display:flex;align-items:center;gap:4px;padding:10px 12px}
+  .typing i{width:4px;height:4px;border-radius:50%;background:var(--cyan);opacity:.4;animation:blink 1.3s infinite}
+  .typing i:nth-child(2){animation-delay:.18s}
+  .typing i:nth-child(3){animation-delay:.36s}
+  @keyframes blink{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+
+  /* toast */
+  .toast{
+    position:fixed;left:50%;bottom:56px;transform:translateX(-50%) translateY(12px);
+    padding:8px 16px;border-radius:2px;background:rgba(10,14,18,.96);
+    border:1px solid rgba(95,214,232,.34);color:var(--cyan);
+    font-family:var(--mono);font-size:11px;letter-spacing:.06em;
+    opacity:0;pointer-events:none;transition:.28s;z-index:90;
+    box-shadow:0 10px 40px -14px rgba(95,214,232,.6)
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* 入场 */
+  .rail,.chat,.agents,.top,.status{animation:fade .5s ease both}
+  .chat{animation-delay:.06s}.agents{animation-delay:.12s}.rail{animation-delay:.02s}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  @media (max-width:1180px){
+    .app{grid-template-columns:200px minmax(0,1fr) 266px}
+  }
+  @media (max-width:980px){
+    .app{grid-template-columns:minmax(0,1fr) 250px;grid-template-areas:"top top" "chat agents" "status status"}
+    .rail{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="scan"></div>
+
+<div class="app">
+  <!-- 顶栏 -->
+  <header class="top">
+    <div class="mark">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M12 2.6 20.8 7.5v9L12 21.4 3.2 16.5v-9L12 2.6Z" stroke="#5FD6E8" stroke-width="1.1" opacity=".85"/>
+        <path d="M12 6.6 17.2 9.5v5L12 17.4 6.8 14.5v-5L12 6.6Z" stroke="#FF9B45" stroke-width=".9" opacity=".6"/>
+        <circle cx="12" cy="12" r="1.5" fill="#E9E5DC"/>
+      </svg>
+    </div>
+    <div class="brand">LUNA<b>·</b>ORCH</div>
+    <span class="ver">v0.2.3</span>
+    <div class="crumb">
+      <span>工作区</span><span class="sep">/</span>
+      <span class="p" id="crumb-proj">锦屏问深</span><span class="sep">/</span>
+      <span id="crumb-agent">C0 总控</span>
+    </div>
+    <div class="top-right">
+      <div class="gatebar" id="gatebar"></div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- 左栏 -->
+  <aside class="rail">
+    <div class="sect"><span>PROJECTS</span><span class="n" id="proj-count">03</span></div>
+    <div class="proj-list" id="proj-list"></div>
+    <div class="rail-foot">
+      <button class="btn" id="new-proj">+ 接入新项目</button>
+    </div>
+  </aside>
+
+  <!-- 中栏 -->
+  <main class="chat">
+    <div class="chat-head">
+      <span class="chat-title" id="chat-title">总控台</span>
+      <span class="mono" id="chat-sub">#C0 · 调度通道</span>
+      <div class="filterchip" id="filterchip"><span>已筛选</span><span id="filter-name">—</span><span>✕</span></div>
+      <div class="right">
+        <button class="ghost" id="btn-clear">清屏</button>
+        <button class="ghost" id="btn-scroll">回到最新</button>
+      </div>
+    </div>
+    <div class="stream" id="stream"></div>
+    <div class="composer">
+      <div class="quick">
+        <button data-act="dispatch">⌘ 派活包</button>
+        <button data-act="accept">⌘ 跑闸门</button>
+        <button data-act="contract">⌘ 查契约</button>
+        <button data-act="status">⌘ 状态</button>
+      </div>
+      <div class="inputwrap">
+        <textarea id="input" rows="1" placeholder="对总控下指令，或直接问某个分支的进展…"></textarea>
+        <button class="send" id="send">发送 ↵</button>
+      </div>
+      <div class="hintline">
+        <span><kbd>Enter</kbd> 发送</span>
+        <span><kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+        <span><kbd>Esc</kbd> 取消筛选</span>
+        <span style="margin-left:auto">luna check · 只读查询不会写文件</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右栏 -->
+  <aside class="agents">
+    <div class="sect"><span>AGENTS</span><span class="n" id="agent-count">06</span></div>
+    <div class="roster" id="roster"></div>
+    <div class="detail" id="detail"></div>
+    <div class="gates-box">
+      <div class="gh"><span>GATES</span><span id="gate-sum">4 / 4</span></div>
+      <div class="gl" id="gl"></div>
+    </div>
+  </aside>
+
+  <!-- 底栏 -->
+  <footer class="status">
+    <span class="live"><i></i><span id="st-live">C0 在线</span></span>
+    <span class="sep">|</span>
+    <span id="st-root">~/project/jinping</span>
+    <span class="sep">|</span>
+    <span id="st-mod">18 个模块 · 19 条事件</span>
+    <div class="right">
+      <span id="st-git">main · clean</span>
+      <span id="st-cmd">18 命令</span>
+    </div>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ══════════════ 数据 ══════════════ */
+const PROJECTS = [
+  {
+    id: 'jinping', name: '锦屏问深', path: '~/project/jinping', git: 'main · clean',
+    mod: '18 个模块 · 19 条事件', gates: [1, 1, 1, 0],
+    agents: [
+      { code: 'C0', name: '总控', dir: 'core / docs / tools', st: 'run', task: '第三轮集成 · 契约对账', pct: 68, gate: 'PASS', log: '#L0007' },
+      { code: 'D1', name: '渲染材质', dir: 'src/render', st: 'idle', task: '待派 · 上一轮已交付', pct: 100, gate: 'exit 0', log: '#L0006' },
+      { code: 'D2', name: '世界关卡', dir: 'src/world', st: 'run', task: 'L4.5 实验厅照度序列', pct: 43, gate: 'partial', log: '#L0005' },
+      { code: 'D3', name: '战斗系统', dir: 'src/combat', st: 'wait', task: '卡在 contract: enemy:hit', pct: 12, gate: 'pending', log: '#L0004' },
+      { code: 'D4', name: '玩法核心', dir: 'src/player', st: 'done', task: '受击反馈已验收', pct: 100, gate: 'exit 0', log: '#L0003' },
+      { code: 'D5', name: '表现流程', dir: 'src/hud', st: 'idle', task: '待派 · HUD 广播截断', pct: 0, gate: 'not run', log: '#L0002' }
+    ]
+  },
+  {
+    id: 'doomlike', name: 'doomlike', path: '~/project/doomlike', git: 'main · 2 ahead',
+    mod: '76 个文件 · 20k 行', gates: [1, 1, 0, 1],
+    agents: [
+      { code: 'C0', name: '总控', dir: 'core / docs / tools', st: 'run', task: 'w16 观感细化批次', pct: 55, gate: 'PASS', log: '#L0012' },
+      { code: 'D1', name: '渲染材质', dir: 'src/render', st: 'run', task: '暗部噪点压制 · grain 调制', pct: 34, gate: 'partial', log: '#L0011' },
+      { code: 'D2', name: '世界关卡', dir: 'src/world', st: 'idle', task: '待派', pct: 100, gate: 'exit 0', log: '#L0010' },
+      { code: 'D3', name: '武器敌人', dir: 'src/weapon', st: 'wait', task: '等 D4 的命中事件', pct: 20, gate: 'pending', log: '#L0009' },
+      { code: 'D4', name: '玩法核心', dir: 'src/player', st: 'done', task: '移动手感受击已验收', pct: 100, gate: 'exit 0', log: '#L0008' },
+      { code: 'D5', name: '音频流程', dir: 'src/audio', st: 'idle', task: '待派', pct: 0, gate: 'not run', log: '#L0007' }
+    ]
+  },
+  {
+    id: 'luna', name: 'luna-cli', path: '~/project/agents-luna', git: 'main · clean',
+    mod: '18 命令 · 53 测试', gates: [1, 1, 1, 1],
+    agents: [
+      { code: 'C0', name: '总控', dir: 'bin / src / tools', st: 'done', task: 'v0.2.3 已发布', pct: 100, gate: 'exit 0', log: '#L0003' },
+      { code: 'D1', name: '契约层', dir: 'src/blocks', st: 'idle', task: 'schema v2 已迁移', pct: 100, gate: 'exit 0', log: '#L0002' },
+      { code: 'D2', name: '闸门层', dir: 'tools', st: 'idle', task: '状态一致性审计已上线', pct: 100, gate: 'exit 0', log: '#L0001' },
+      { code: 'D3', name: '分发', dir: 'templates', st: 'wait', task: '等 1.0 再发包', pct: 30, gate: 'not run', log: '—' },
+      { code: 'D4', name: '文档', dir: 'README / CLI', st: 'done', task: 'CLI.md 已补齐', pct: 100, gate: 'exit 0', log: '—' },
+      { code: 'D5', name: '测试', dir: 'test', st: 'run', task: '53 用例 · 双平台 CI', pct: 90, gate: 'PASS', log: '—' }
+    ]
+  }
+];
+
+const THREADS = {
+  jinping: [
+    { t: 'sys', text: 'luna doctor → <span class="ok">node 22.22.2</span> · <span class="ok">git 2.54.0</span> · <span class="ok">项目模式</span>' },
+    { t: 'user', text: 'D2 的 L4.5 实验厅照度还差一段，先把物理路径确认一下。' },
+    { t: 'c0', text: '收到。D2 当前在 <span class="k">src/world/level2.js</span> 改照度序列，处于 <span class="a">run</span> 状态。契约里 <span class="k">L4.5</span> 的判定条件是「无可切断对象，只给尺度」，所以这一轮验收只看视觉序列，不看事件。' },
+    { t: 'sys', text: 'luna check → <span class="ok">PASS</span> · 契约生成物一致 · 事件 19 / emit 19 / on 16' },
+    { t: 'term', text: '$ luna plan D2\n1. 任务 ID：D2-world-1204\n2. 目标：<待填>\n3. 现状与根因：src/world/level2.js:441\n4. 改动范围：src/world/\n6. 验收：npm run verify -- --show=world' },
+    { t: 'c0', text: '派活包已出。这一轮注意两件事：一是照度只动 <span class="k">TUNING</span> 里的档位，不要写死在逻辑里；二是 L4.5 不设切断动作，别自己加交互。' },
+    { t: 'dispatch', agent: 'D2', title: 'L4.5 实验厅照度序列', rows: [
+      ['任务 ID', 'D2-world-1204'],
+      ['目标', '150 → 20 → 400 lx 三段照度按距离触发，过渡 1.5s'],
+      ['根因', '<code>src/world/level2.js:441</code> 只做了单调递减'],
+      ['可改', '<code>src/world/</code>　只读：<code>src/core/</code>'],
+      ['契约影响', '无新增事件'],
+      ['验收', '<code>--show=world</code> exit 0 + 截图 <code>docs/shots/l45-illum.png</code>'],
+      ['禁止', '不改 render 的 exposure；不加交互'],
+      ['回报', '6 段齐全，附退出码']
+    ]}
+  ],
+  doomlike: [
+    { t: 'sys', text: 'luna doctor → <span class="ok">项目模式</span> · <span class="ok">pre-commit 已安装</span>' },
+    { t: 'c0', text: '这一轮是 w16 第一批：暗部噪点。当前 <span class="k">grain</span> 强度是常数，导致暗部被 SSAO 和体积雾叠三层。' },
+    { t: 'user', text: '门板那块看着还是像 blockout，要不要一起改？' },
+    { t: 'c0', text: '分开做。门板属于 D2 的关卡资产，改它要动 <span class="k">level</span> 的几何和 D1 的材质，会牵出一次契约协商。这一轮只做噪点，门板排到 w16 第二批。' },
+    { t: 'sys', text: 'luna check → <span class="ok">PASS</span> · 状态与接线一致 · 越界依赖 1 条（已登记欠账）' },
+    { t: 'term', text: '$ luna status --check\n✓ STATE 无自相矛盾\n[END] 模块 16 个，欠账 1 条' },
+    { t: 'c0', text: '另外提醒：<span class="a">w17 手感</span> 要等 w16 全绿再开，别并行。' }
+  ],
+  luna: [
+    { t: 'sys', text: 'luna doctor → <span class="ok">标准模式</span> · <span class="ok">pre-commit 已安装</span>' },
+    { t: 'c0', text: 'v0.2.3 已发。这一版主要是补包根 <span class="k">AGENTS.md</span>，让 DSH 一进解压目录就知道这是多 agent 协作做游戏的规则。' },
+    { t: 'user', text: 'set 改状态那条，还会留 .bak 吗？' },
+    { t: 'c0', text: '不会了。<code>set</code> 只改目标行，git 历史就是备份。改动只有 1 行 md + 2 行 json。' },
+    { t: 'term', text: '$ npm test\n53 passed, 0 failed\n$ node bin/luna.mjs check .\nPASS  [END]' },
+    { t: 'sys', text: 'CI → <span class="ok">ubuntu-latest success</span> · <span class="ok">windows-latest success</span>' }
+  ]
+};
+
+const REPLIES = [
+  '收到。这属于契约变更，我先把 <code>contracts.json</code> 里的条目列出来，你确认后再动代码。',
+  '已记录到决策日志。这一条会影响 <code>src/world</code> 和 <code>src/render</code> 两个分支，需要先对齐时机。',
+  '闸门还没过。<code>check</code> 报的是「标 ok 但只接一端」，改完状态再提交。',
+  '这个不派活。当前 <code>STATE.md</code> 里没有对应模块，先补契约。',
+  '同意。按「先建 verify 再派活」的顺序走，没有证据不合并。'
+];
+
+/* ══════════════ 状态 ══════════════ */
+let curProj = PROJECTS[0];
+let curAgent = null;
+const $ = (s) => document.querySelector(s);
+const el = (t, c, h) => { const n = document.createElement(t); if (c) n.className = c; if (h != null) n.innerHTML = h; return n; };
+
+/* ══════════════ 渲染：项目 ══════════════ */
+function renderProjects() {
+  const box = $('#proj-list');
+  box.innerHTML = '';
+  PROJECTS.forEach(p => {
+    const on = p.id === curProj.id;
+    const node = el('div', 'proj' + (on ? ' active' : ''));
+    const dots = p.gates.map(g => `<i class="${g ? 'on' : 'on warn'}"></i>`).join('');
+    node.innerHTML = `
+      <div class="name">${p.name}</div>
+      <div class="path">${p.path}</div>
+      <div class="meta"><span class="g">${dots}</span><span>${p.gates.filter(Boolean).length}/4 gates</span></div>`;
+    node.onclick = () => switchProject(p);
+    box.appendChild(node);
+  });
+  $('#proj-count').textContent = String(PROJECTS.length).padStart(2, '0');
+}
+
+function switchProject(p) {
+  curProj = p;
+  curAgent = null;
+  renderProjects();
+  renderChat();
+  renderAgents();
+  renderGates();
+  renderHeader();
+  toast(`已切换到 ${p.name}`);
+}
+
+/* ══════════════ 渲染：顶栏 / 底栏 ══════════════ */
+function renderHeader() {
+  $('#crumb-proj').textContent = curProj.name;
+  $('#crumb-agent').textContent = curAgent ? `${curAgent.code} ${curAgent.name}` : 'C0 总控';
+  $('#st-root').textContent = curProj.path;
+  $('#st-git').textContent = curProj.git;
+  $('#st-mod').textContent = curProj.mod;
+  const gb = $('#gatebar');
+  gb.innerHTML = '';
+  ['构建', '可玩', '性能', '契约'].forEach((n, i) => {
+    const ok = curProj.gates[i];
+    const g = el('div', 'gate ' + (ok ? 'ok' : 'bad'), `<span class="dot"></span>${n}`);
+    g.onclick = () => toast(ok ? `${n} 闸门 · PASS · exit 0` : `${n} 闸门 · FAIL · 见 docs/shots/`);
+    gb.appendChild(g);
+  });
+}
+
+/* ══════════════ 渲染：对话 ══════════════ */
+function renderChat() {
+  const stream = $('#stream');
+  stream.innerHTML = '';
+  (THREADS[curProj.id] || []).forEach(m => stream.appendChild(buildMsg(m)));
+  const chip = $('#filterchip');
+  if (curAgent && curAgent.code !== 'C0') {
+    $('#filter-name').textContent = curAgent.code + ' ' + curAgent.name;
+    chip.classList.add('show');
+  } else chip.classList.remove('show');
+  $('#chat-title').textContent = curAgent ? `${curAgent.code} · ${curAgent.name}` : '总控台';
+  $('#chat-sub').textContent = curAgent ? '#分支通道 · ' + curAgent.dir : '#C0 · 调度通道';
+  stream.scrollTop = stream.scrollHeight;
+}
+
+function buildMsg(m) {
+  const row = el('div');
+  if (m.t === 'sys') { row.className = 'sys'; row.innerHTML = m.text; return row; }
+  if (m.t === 'term') {
+    row.className = 'row';
+    row.innerHTML = `<div class="avatar">$</div><div class="body"><div class="term">${m.text}</div></div>`;
+    return row;
+  }
+  if (m.t === 'dispatch') {
+    row.className = 'row';
+    const rows = m.rows.map(([k, v]) => `<div class="kv"><div class="k2">${k}</div><div class="v">${v}</div></div>`).join('');
+    row.innerHTML = `<div class="avatar c0">C0</div>
+      <div class="body" style="max-width:min(680px,90%)">
+        <div class="who"><b>总控</b> · 派活包</div>
+        <div class="card">
+          <div class="card-h"><span class="tag">DISPATCH</span><span class="t">${m.agent} · ${m.title}</span><span class="chev">▾</span></div>
+          <div class="card-b">${rows}</div>
+        </div>
+      </div>`;
+    row.querySelector('.card-h').onclick = () => row.querySelector('.card').classList.toggle('closed');
+    return row;
+  }
+  const isUser = m.t === 'user';
+  row.className = 'row' + (isUser ? ' user' : '');
+  row.innerHTML = isUser
+    ? `<div class="body"><div class="who" style="text-align:right"><b>你</b> · Alex</div><div class="bubble">${m.text}</div></div><div class="avatar">A</div>`
+    : `<div class="avatar c0">C0</div><div class="body"><div class="who"><b>总控</b> · Luna</div><div class="bubble">${m.text}</div></div>`;
+  return row;
+}
+
+function pushMsg(m) {
+  const stream = $('#stream');
+  const node = buildMsg(m);
+  stream.appendChild(node);
+  stream.scrollTop = stream.scrollHeight;
+  return node;
+}
+
+function typing() {
+  const row = el('div', 'row');
+  row.innerHTML = `<div class="avatar c0">C0</div><div class="body"><div class="bubble" style="padding:0"><div class="typing"><i></i><i></i><i></i></div></div></div>`;
+  $('#stream').appendChild(row);
+  $('#stream').scrollTop = $('#stream').scrollHeight;
+  return row;
+}
+
+/* ══════════════ 渲染：智能体 ══════════════ */
+function renderAgents() {
+  const box = $('#roster');
+  box.innerHTML = '';
+  curProj.agents.forEach(a => {
+    const on = curAgent && curAgent.code === a.code;
+    const node = el('div', 'ag' + (on ? ' active' : '') + (a.code === 'C0' ? ' c0' : ''));
+    node.innerHTML = `
+      <div class="code">${a.code}</div>
+      <div class="info"><div class="nm">${a.name}<span class="st ${a.st}"></span></div><div class="dir">${a.dir}</div></div>`;
+    node.onclick = () => selectAgent(a);
+    box.appendChild(node);
+  });
+  $('#agent-count').textContent = String(curProj.agents.length).padStart(2, '0');
+  renderDetail();
+}
+
+function selectAgent(a) {
+  curAgent = (curAgent && curAgent.code === a.code) ? null : a;
+  renderAgents();
+  renderChat();
+  renderHeader();
+  if (curAgent) toast(`已聚焦 ${a.code} ${a.name} · ${a.dir}`);
+}
+
+function renderDetail() {
+  const d = $('#detail');
+  if (!curAgent) {
+    d.innerHTML = `<div class="dh"><span class="code">C0</span><span class="nm">总控在线</span><span class="st2">IDLE</span></div>
+      <div class="dl"><div class="r"><div class="k3">职责</div><div class="v3">诊断 / 派活 / 集成 / 验收，不写业务代码</div></div>
+      <div class="r"><div class="k3">命令</div><div class="v3"><code>luna check</code> · <code>plan</code> · <code>commit</code></div></div></div>`;
+    return;
+  }
+  const label = { run: 'RUNNING', idle: 'IDLE', wait: 'BLOCKED', done: 'DONE' }[curAgent.st];
+  d.innerHTML = `
+    <div class="dh"><span class="code">${curAgent.code}</span><span class="nm">${curAgent.name}</span><span class="st2">${label}</span></div>
+    <div class="meter"><i style="width:${curAgent.pct}%"></i></div>
+    <div class="dl">
+      <div class="r"><div class="k3">任务</div><div class="v3">${curAgent.task}</div></div>
+      <div class="r"><div class="k3">拥有</div><div class="v3"><code>${curAgent.dir}</code></div></div>
+      <div class="r"><div class="k3">最近</div><div class="v3">${curAgent.gate}　<span style="color:var(--dim2)">${curAgent.log}</span></div></div>
+    </div>`;
+}
+
+function renderGates() {
+  const gl = $('#gl');
+  gl.innerHTML = '';
+  const names = ['模块验收', '可玩回归', '性能基线', '契约一致'];
+  const vals = curProj.gates;
+  names.forEach((n, i) => {
+    const ok = vals[i];
+    const row = el('div', 'g-row ' + (ok ? 'ok' : 'bad'));
+    row.innerHTML = `<span style="width:4em">${n}</span><span class="bar"><i style="width:0%"></i></span><span class="pct">${ok ? '100' : '62'}</span>`;
+    gl.appendChild(row);
+    requestAnimationFrame(() => { row.querySelector('i').style.width = (ok ? 100 : 62) + '%'; });
+  });
+  $('#gate-sum').textContent = `${vals.filter(Boolean).length} / 4`;
+}
+
+/* ══════════════ 交互 ══════════════ */
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 1900);
+}
+
+function send() {
+  const input = $('#input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  input.style.height = 'auto';
+  pushMsg({ t: 'user', text });
+  const dots = typing();
+  setTimeout(() => {
+    dots.remove();
+    pushMsg({ t: 'c0', text: REPLIES[Math.floor(Math.random() * REPLIES.length)] });
+  }, 900 + Math.random() * 500);
+}
+
+function runGate() {
+  pushMsg({ t: 'sys', text: 'luna check → 运行中…' });
+  const steps = [
+    ['契约生成物一致', 'ok', 'contracts.json → CONTRACTS.md 逐字节相同'],
+    ['幽灵事件', 'ok', '文档 19 / 代码 19，无缺项'],
+    ['状态与接线', 'ok', 'ok / one-way / pending 全部与 emit·on 对齐'],
+    ['越界依赖', 'er', '1 条已登记欠账：world/level.js → mats']
+  ];
+  steps.forEach((s, i) => {
+    setTimeout(() => {
+      pushMsg({ t: 'sys', text: `<span class="${s[1] === 'ok' ? 'ok' : 'bad'}">${s[0]}</span> · ${s[2]}` });
+    }, 260 * (i + 1));
+  });
+  setTimeout(() => {
+    const warn = curProj.gates.includes(0);
+    pushMsg({ t: 'sys', text: warn
+      ? '<span class="bad">FAIL</span> 新引入 1 处漂移 · <span class="num">exit 1</span>'
+      : '<span class="ok">PASS</span> 无新漂移 · <span class="num">exit 0</span>' });
+    toast(warn ? '闸门未通过 · 1 处漂移' : '闸门通过 · exit 0');
+  }, 260 * 5);
+}
+
+function dispatch() {
+  const a = curProj.agents.find(x => x.st === 'idle') || curProj.agents[1];
+  pushMsg({ t: 'sys', text: `luna plan ${a.code.toLowerCase()} → 生成 8 段骨架` });
+  setTimeout(() => {
+    pushMsg({ t: 'dispatch', agent: a.code, title: a.name + ' · 待填目标', rows: [
+      ['任务 ID', `${a.code}-${curProj.id.slice(0,4)}-1204`],
+      ['目标', '&lt;待填：一句话说清行为&gt;'],
+      ['根因', '&lt;待填：文件 + 行号&gt;'],
+      ['可改', `<code>${a.dir}</code>　只读：<code>src/core/</code>`],
+      ['契约影响', '&lt;待填：无 / 新增事件&gt;'],
+      ['验收', `<code>--show=${a.name}</code> exit 0 + 截图`],
+      ['禁止', '不改其他分支目录；不写魔数'],
+      ['回报', '6 段齐全，附退出码']
+    ]});
+  }, 600);
+}
+
+function showContract() {
+  pushMsg({ t: 'term', text: '$ luna get event:enemy:hit\n\nevent     enemy:hit\npayload   <span class="hi">{ enemy, damage, part, point }</span>\nflow      combat → enemies · hud · audio\nstatus    <span class="ok">ok</span>（✅）\nsource    docs/contracts.json' });
+  toast('已读取 enemy:hit 契约');
+}
+
+function showStatus() {
+  pushMsg({ t: 'term', text: '$ luna status\n\n模块           状态        负责   最近验收\n' +
+    curProj.agents.filter(a => a.code !== 'C0').map(a =>
+      `${a.name.padEnd(12, ' ')} ${(a.st === 'done' ? 'done' : a.st === 'run' ? 'playable' : 'pending').padEnd(10, ' ')} ${a.code}    ${a.gate}`).join('\n') });
+  toast('已读取模块状态');
+}
+
+/* 事件绑定 */
+$('#send').onclick = send;
+$('#input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+$('#input').addEventListener('input', e => {
+  e.target.style.height = 'auto';
+  e.target.style.height = Math.min(e.target.scrollHeight, 110) + 'px';
+});
+document.querySelectorAll('.quick button').forEach(b => {
+  b.onclick = () => {
+    const a = b.dataset.act;
+    if (a === 'dispatch') dispatch();
+    if (a === 'accept') runGate();
+    if (a === 'contract') showContract();
+    if (a === 'status') showStatus();
+  };
+});
+$('#filterchip').onclick = () => { curAgent = null; renderAgents(); renderChat(); renderHeader(); };
+$('#btn-clear').onclick = () => { $('#stream').innerHTML = ''; toast('对话已清空'); };
+$('#btn-scroll').onclick = () => { const s = $('#stream'); s.scrollTop = s.scrollHeight; };
+$('#new-proj').onclick = () => toast('luna init <目录> --git');
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && curAgent) { curAgent = null; renderAgents(); renderChat(); renderHeader(); }
+});
+
+/* 时钟 */
+function tick() {
+  const d = new Date();
+  $('#clock').textContent = [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map(n => String(n).padStart(2, '0')).join(':');
+}
+tick();
+setInterval(tick, 1000);
+
+/* 启动 */
+renderProjects();
+renderChat();
+renderAgents();
+renderGates();
+renderHeader();
+setTimeout(() => toast('luna doctor → 环境可用'), 700);
+</script>
+</body>
+</html>
