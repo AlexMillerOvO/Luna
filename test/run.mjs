@@ -634,6 +634,19 @@ test('plan 对没有设计篇的模块不输出先读行', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('get module 带上该模块的设计篇目', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-doc3-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src', 'hud'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'hud', 'index.js'), 'export function createHud(ctx) { return {}; }\n');
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'module', 'hud', '--group', 'D5', '--signature', 'createHud(ctx) → {}'], dir).status, 0, 'add');
+  const g = run(['get', 'module:hud'], dir);
+  eq(g.status, 0, '退出码');
+  has(g.stdout, 'agents-luna/design/10_ui.md');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

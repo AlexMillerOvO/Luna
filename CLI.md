@@ -220,6 +220,8 @@ luna get module:<name> [root]
 
 有 `contracts.json` 走结构化数据（`source` 显示 json），否则回退解析 `CONTRACTS.md`。事件返回 `payload / flow / status`；模块返回标题、签名与补充说明（最多 10 行）。找不到退出 1。
 
+`get module:` 还会多一行 `read`，给出该模块该读的 `design/` 篇目——和 `plan` 用的是同一张映射表。
+
 ## rules —— 硬规则
 
 ```bash

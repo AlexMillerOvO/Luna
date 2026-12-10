@@ -318,6 +318,8 @@ function cmdGetModule(name, root) {
     if (!blk) die(`contracts.json 里没有模块 ${name}`);
     console.log(`module    ${blk.title}`);
     blk.lines.filter((l) => l.trim()).slice(0, 10).forEach((l) => console.log(l.trim().slice(0, 110)));
+    const docs = designRefs(name, findModuleDir(root, name, blk));
+    if (docs) console.log(`read      agents-luna/${docs}（按需读，最多两篇）`);
     console.log(`source    docs/contracts.json`);
     console.log('[END]');
     return;
@@ -331,6 +333,8 @@ function cmdGetModule(name, root) {
     if (/^#{2,3}\s/.test(lines[i])) break;
     if (lines[i].trim()) { console.log(lines[i].trim().slice(0, 110)); n++; }
   }
+  const docs2 = designRefs(name, null);
+  if (docs2) console.log(`read      agents-luna/${docs2}（按需读，最多两篇）`);
   console.log(`source    ${posix(path.relative(root, file))}:${start + 1}`);
   console.log('[END]');
 }
