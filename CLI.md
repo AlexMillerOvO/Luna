@@ -137,6 +137,8 @@ luna plan <module> [root]
 
 `4. 改动范围` 的目录优先用 `src/<name>/`；名字和目录不一致时（`level → src/world/`），从模块签名里的工厂名反查 `src/*/*.js`，找不到才留占位。
 
+同一段会自动带上「先读」：按模块名与目录名查内置的模块 → `design/` 篇目映射，输出 `agents-luna/design/04_level-props.md（关卡与道具）` 这样的行。没有对应篇目的模块（如 `core`、`player`）不输出这一行，避免让分支去读无关文档。
+
 ## log —— 决策编号
 
 ```bash

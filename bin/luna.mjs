@@ -388,6 +388,53 @@ function moduleBlock(root, name) {
   return { title: lines[i].replace(/^###\s+/, '').trim(), lines: body };
 }
 
+// 模块 → design/ 下该先读的篇目（按模块名与目录名双向匹配；没有对应篇就不输出）
+const DOC_MAP = {
+  render: ['01_textures', '02_materials', '13_post-processing'],
+  mats: ['02_materials', '01_textures'],
+  geo: ['03_geometry'],
+  world: ['04_level-props', '13_post-processing'],
+  props: ['04_level-props'],
+  level: ['04_level-props'],
+  weapon: ['05_weapons'],
+  enemies: ['06_enemies'],
+  fx: ['07_fx'],
+  audio: ['08_audio'],
+  sky: ['09_sky'],
+  hud: ['10_ui'],
+  ui: ['10_ui'],
+  ai: ['11_ai'],
+  game: ['12_subsystems'],
+};
+
+const DOC_TITLE = {
+  '00_pipeline': '资产全貌',
+  '01_textures': '程序化贴图',
+  '02_materials': 'PBR 材质',
+  '03_geometry': '几何与合批',
+  '04_level-props': '关卡与道具',
+  '05_weapons': '第一人称武器',
+  '06_enemies': '敌人外形与动画',
+  '07_fx': '命中/爆炸/贴花',
+  '08_audio': '音效与音乐',
+  '09_sky': '天空与天气',
+  '10_ui': 'HUD 与菜单',
+  '11_ai': '敌人行为',
+  '12_subsystems': '多子系统并行',
+  '13_post-processing': '后处理与光照',
+};
+
+// 返回 "design/04_level-props.md（关卡与道具）、design/13_post-processing.md（后处理与光照）"
+function designRefs(name, dir) {
+  const mod = dir && !dir.startsWith('<') ? path.basename(dir) : '';
+  const docs = [];
+  for (const k of [name.toLowerCase(), mod]) {
+    if (k && DOC_MAP[k]) for (const d of DOC_MAP[k]) if (!docs.includes(d)) docs.push(d);
+  }
+  if (!docs.length) return null;
+  return docs.map((d) => `design/${d}.md（${DOC_TITLE[d] || d}）`).join('、');
+}
+
 // 模块名与目录名不一定相同（level → src/world/），用工厂名反查
 function findModuleDir(root, name, blk) {
   if (fs.existsSync(path.join(root, 'src', name))) return `src/${name}/`;
@@ -422,6 +469,8 @@ function cmdPlan(name, root) {
   const gate = st ? st.gate : '<待填>';
   const status = st ? st.status : '<未知>';
 
+  const docs = designRefs(name, dir);
+
   console.log(`# 派活包 · ${name}
 
 1. 任务 ID：${group}-${name}-${today().slice(5).replace('-', '')}
@@ -429,7 +478,7 @@ function cmdPlan(name, root) {
 3. 现状与根因：<待填：文件 + 行号；写不出位置就说明还没定位，不要发>
 4. 改动范围
    - 可改：${dir}
-   - 只读：src/core/、其他分支目录
+   - 只读：src/core/、其他分支目录${docs ? `\n   - 先读：agents-luna/${docs}（按需读，最多两篇）` : ''}
 5. 契约影响：<待填：无 / 新增事件 X，载荷 {...}>
 6. 验收
    - 命令：npm run verify -- --show=${name}

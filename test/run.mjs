@@ -611,6 +611,29 @@ test('status --check 报出过时欠账', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('plan 带上该模块的设计篇目', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-doc-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'src', 'world'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'world', 'level.js'), 'export function createLevel(ctx) { return {}; }\n');
+  eq(run(['import', 'docs/CONTRACTS.md', 'docs/contracts.json'], dir).status, 0, 'import');
+  eq(run(['add', 'module', 'level', '--group', 'D2', '--signature', 'createLevel(ctx) → {}'], dir).status, 0, 'add');
+  const r = run(['plan', 'level'], dir);
+  eq(r.status, 0, '退出码');
+  has(r.stdout, '先读：agents-luna/design/04_level-props.md');
+  has(r.stdout, '最多两篇');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('plan 对没有设计篇的模块不输出先读行', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-doc2-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  const r = run(['plan', 'a'], dir);
+  eq(r.status, 0, '退出码');
+  if (r.stdout.includes('先读：')) throw new Error('不该有先读行');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');
