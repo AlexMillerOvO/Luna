@@ -647,6 +647,44 @@ test('get module 带上该模块的设计篇目', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('doctor 报告团队能力未启用', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-team-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  const r = spawnSync(process.execPath, [BIN, 'doctor', dir], {
+    encoding: 'utf8',
+    env: { ...process.env, DSH_INSTALL_DIR: '', DSH_HOME: '', TEAM_DIR: '.team' },
+  });
+  has((r.stdout || '') + (r.stderr || ''), '团队能力');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('doctor --fix-team 建任务板并写约定', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-team2-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  const r = spawnSync(process.execPath, [BIN, 'doctor', dir, '--fix-team', '--by=alex'], {
+    encoding: 'utf8',
+    env: { ...process.env, DSH_INSTALL_DIR: '', DSH_HOME: '', TEAM_DIR: '.team' },
+  });
+  eq(r.status, 0, '退出码');
+  if (!fs.existsSync(path.join(dir, '.team', 'tasks.jsonl'))) throw new Error('没建任务板');
+  const agents = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+  has(agents, '团队协作（luna team）');
+  if (agents.includes('#空白')) throw new Error('占位符没被替换');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('luna team 能建任务并列出', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-team3-'));
+  fs.cpSync(FIX('ok'), dir, { recursive: true });
+  eq(run(['team', 'init', '--by', 'lead'], dir).status, 0, 'init');
+  eq(run(['team', 'create', '写第一章', '--by', 'lead'], dir).status, 0, 'create');
+  const r = run(['team', 'list'], dir);
+  eq(r.status, 0, 'list');
+  has(r.stdout, 'task-1');
+  has(r.stdout, '写第一章');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('find 命中并带行号', () => {
   const r = run(['find', 'ping'], FIX('ok'));
   eq(r.status, 0, '退出码');

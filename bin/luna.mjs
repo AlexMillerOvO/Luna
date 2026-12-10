@@ -31,6 +31,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse, render, eventIndex, validate, SCHEMA_VERSION, rowRaw, ENUM_TO_EMOJI } from '../src/blocks.mjs';
 import { migrate } from '../src/migrations.mjs';
+import { main as teamMain } from '../src/team.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STD = path.resolve(HERE, '..');
@@ -57,7 +58,8 @@ function usage() {
   hook [根目录]                 安装 pre-commit 钩子
   init [目录] [--git] [--bare]  初始化新项目
   adapters [根目录] [--force]   写各 agent 的入口文件
-  doctor [根目录]               环境检查
+  doctor [根目录] [--fix-team]  环境检查；--fix-team 建项目级任务板
+  team <命令>                   共享任务板（init/create/claim/complete/list…）
   commit [git 参数]             先过闸门再提交
   migrate <contracts.json>      契约版本升级
   resolve <contracts.json>      契约冲突合并
@@ -725,6 +727,77 @@ function cmdCommit(args, root) {
 }
 
 // —————————————————————————————————— doctor
+// 团队能力探测：优先原生（DSH），其次项目级任务板（.team/）
+function detectTeam(root) {
+  const dir = path.resolve(root, process.env.TEAM_DIR || '.team');
+  if (fs.existsSync(path.join(dir, 'tasks.jsonl'))) return { kind: 'file', dir };
+  // 原生：本进程跑在 DSH 里，且安装目录里确实带了 dsh-agent-team
+  const inst = process.env.DSH_INSTALL_DIR || '';
+  // DSH_INSTALL_DIR 指向 asar 内部的虚拟路径，取它前面那段真实文件
+  const m = inst.match(/^(.*?\.asar)/);
+  const cands = [m && m[1], inst && path.join(inst, 'app.asar')].filter(Boolean);
+  if (process.env.DSH_INSTALL_DIR || process.env.DSH_HOME) {
+    for (const cand of cands) {
+      try {
+        if (!fs.existsSync(cand)) continue;
+        const fd = fs.openSync(cand, 'r');
+        const b = Buffer.alloc(8 * 1024 * 1024);
+        const n = fs.readSync(fd, b, 0, b.length, 0);
+        fs.closeSync(fd);
+        if (b.subarray(0, n).includes('dsh-agent-team')) return { kind: 'native' };
+      } catch { /* 读不到就当没有 */ }
+    }
+  }
+  return { kind: 'none' };
+}
+
+// 项目级配置：建 .team/，登记 lead，把约定写进 AGENTS.md §10 自定义区
+function setupTeam(root, who) {
+  const dir = path.resolve(root, process.env.TEAM_DIR || '.team');
+  if (!fs.existsSync(path.join(dir, 'tasks.jsonl'))) {
+    teamMain(['init', '--by', who], { baseDir: root });
+  } else {
+    console.log(`✓ 任务板已存在：${path.relative(root, dir) || '.team'}/`);
+  }
+
+  const agents = path.join(root, 'AGENTS.md');
+  const block = `
+### 团队协作（luna team）
+
+- 开工前：\`luna team list --ready\`，只接 ready 的任务
+- 接活：\`luna team claim task-N --by <你的名字> --rev <当前 rev>\`
+- 做完：\`luna team complete task-N --by <你的名字> --rev <当前 rev>\`
+- 卡住：\`luna team release task-N --by <你的名字> --rev <当前 rev>\`，并在任务描述里写清卡点
+- 不改别人的任务；要换人找 lead
+`;
+  if (fs.existsSync(agents)) {
+    const text = fs.readFileSync(agents, 'utf8');
+    if (text.includes('团队协作（luna team）')) {
+      console.log('✓ AGENTS.md 已有团队协作约定，未重复写入');
+    } else if (text.includes('BEGIN CUSTOM') && text.includes('END CUSTOM')) {
+      fs.copyFileSync(agents, agents + '.bak');
+      let replaced;
+      if (/<!-- BEGIN CUSTOM -->\s*#空白\s*<!-- END CUSTOM -->/.test(text)) {
+        // 自定义区还是默认占位，直接替换掉，别把「#空白」留在正文里
+        replaced = text.replace(
+          /<!-- BEGIN CUSTOM -->\s*#空白\s*<!-- END CUSTOM -->/,
+          '<!-- BEGIN CUSTOM -->\n' + block.trim() + '\n<!-- END CUSTOM -->');
+      } else {
+        replaced = text.replace(/(<!-- END CUSTOM -->)/, block.trim() + '\n\n$1');
+      }
+      fs.writeFileSync(agents, replaced);
+      console.log('✓ 已把团队协作约定写进 AGENTS.md §10 自定义区（原文件备份 .bak）');
+    } else {
+      // 没有标准标记的老项目：追加到文末，同样先备份
+      fs.copyFileSync(agents, agents + '.bak');
+      fs.writeFileSync(agents, text.replace(/\n*$/, '\n') + '\n' + block.trim().replace(/^###/, '##') + '\n');
+      console.log('✓ 已把团队协作约定追加到 AGENTS.md 末尾（原文件备份 .bak）');
+    }
+  } else {
+    console.log('! 没有 AGENTS.md；先 luna init，或手工写团队协作约定');
+  }
+}
+
 function cmdDoctor(root) {
   const out = [];
   let bad = 0;
@@ -763,6 +836,22 @@ function cmdDoctor(root) {
     else out.push('! 未安装 pre-commit（可选；luna commit 已经会先跑闸门，装钩子只防裸跑 git commit）');
   } else {
     out.push('! 不是 git 仓库 → git init（可选，但装了钩子才有提交前闸门）');
+  }
+
+  // ── 团队能力 ──────────────────────────────────────
+  const teamStatus = detectTeam(root);
+  if (teamStatus.kind === 'native') {
+    out.push('✓ 团队能力：原生（DSH agent-team 已挂载）');
+    out.push('  → 本会话在「模型与推理等级」菜单打开「使用智能体团队」；CLI 无法替你切换会话设置');
+    if (!fs.existsSync(path.join(root, '.team'))) {
+      out.push('! 没有 .team/：原生团队用会话日志存任务板，不再需要；跨环境协作时才建');
+    }
+  } else if (teamStatus.kind === 'file') {
+    out.push(`✓ 团队能力：项目级任务板（${path.relative(root, teamStatus.dir) || '.team'}/）`);
+  } else {
+    out.push('! 团队能力：未启用');
+    out.push('  → 自动配置项目级任务板：luna doctor --fix-team');
+    out.push('  → 只想看命令：luna team init --by <你的名字>');
   }
 
   out.forEach((l) => console.log(l));
@@ -1105,9 +1194,22 @@ if (cmd === 'commit') {
   process.exit(0);
 }
 
+if (cmd === 'team') {
+  const a = rest.slice();
+  const root = takeRoot(a);
+  teamMain(a, { baseDir: root });
+  process.exit(0);
+}
+
 if (cmd === 'doctor') {
   const a = rest.filter((x) => !x.startsWith('--'));
-  cmdDoctor(a.length ? path.resolve(a[0]) : ROOT);
+  const root = a.length ? path.resolve(a[0]) : ROOT;
+  if (rest.includes('--fix-team')) {
+    const who = (rest.find((x) => x.startsWith('--by=')) || '').split('=')[1] || process.env.USER || 'lead';
+    setupTeam(root, who);
+    console.log('');
+  }
+  cmdDoctor(root);
   process.exit(0);
 }
 

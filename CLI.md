@@ -60,6 +60,29 @@ luna set event <name> --from <模块> --to <模块[,模块]>
 
 适合“状态过时”“载荷加字段”这类修改——以前只能手改 JSON，容易把缩进改坏、产生几百行假 diff。
 
+## team —— 共享任务板
+
+```bash
+luna team init --by <lead>
+luna team create "标题" [--desc ...] [--blocked-by task-1] [--scopes src/a] --by <名字>
+luna team claim    task-1 --by <名字> --rev N
+luna team complete task-1 --by <名字> --rev N
+luna team release  task-1 --by <名字> --rev N
+luna team reassign task-1 --to <名字> --by <lead> --rev N
+luna team list [--ready] [--json] [--owner 名字]
+luna team send <收件人> "内容" --by <名字>
+luna team inbox <名字>
+luna team rebuild
+```
+
+零依赖的文件协议，给**没有原生团队能力的 agent** 用（WorkBuddy 这类）。三条不变量：
+
+1. **CAS**：每次修改带 `--rev`，对不上就拒绝；
+2. **就绪**：`blockedBy` 全部完成后才可 `claim`；
+3. **单写者**：文件锁串行化写入，陈旧锁 10 秒回收。
+
+`--scopes` 的重叠只告警、不阻塞。原生 DSH 环境不要用它——那边用会话级任务板（`dsh-agent-team`）。
+
 ## migrate —— 契约版本升级
 
 ```bash
@@ -81,7 +104,17 @@ luna migrate <contracts.json>
 luna doctor [root]
 ```
 
-检查四件事并给出装法：node 版本（需 ≥16）、git 是否可用、当前目录是项目/标准、是否有 `.git` 与 pre-commit。缺失项用 `✗` 标出，非阻塞项用 `!` 标出；有 `✗` 时退出 1。
+检查事项：node 版本（需 ≥16）、git 是否可用、当前目录是项目/标准、是否有 `.git` 与 pre-commit、**团队能力**。
+
+**团队能力**有三种状态，`doctor` 会分别给下一步：
+
+| 状态 | 判定 | 下一步 |
+| --- | --- | --- |
+| 原生 | 运行在 DSH 里，且安装包内确实带 `dsh-agent-team` | 本会话在「模型与推理等级」菜单打开「使用智能体团队」——会话设置 CLI 改不了 |
+| 项目级 | 项目里有 `.team/tasks.jsonl` | 直接 `luna team` 用 |
+| 未启用 | 以上都没有 | `luna doctor --fix-team` 建任务板并把约定写进 AGENTS.md |
+
+`--fix-team [--by=<名字>]` 做两件事：在项目内建 `.team/`（**只动项目，不碰全局**）、把「团队协作」约定写进项目 `AGENTS.md` 的自定义区（原文件备份 `.bak`；没有自定义区标记的老项目追加到末尾）。缺失项用 `✗` 标出，非阻塞项用 `!` 标出；有 `✗` 时退出 1。
 
 **给 agent 的约定**：开工前先跑这一条；缺 node/git 时把装法转告用户，不要自己安装，也不要跳过检查。
 

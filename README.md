@@ -97,6 +97,7 @@ luna plan <模块>            # 生成 8 段派活包骨架
 luna add event <名> ...     # 往契约里加条目，自动重新生成 md
 luna set event <名> --status ok  # 改现有条目，保持缩进
 luna resolve <契约>         # 合并契约冲突
+luna team <命令>            # 共享任务板（无原生团队能力时用）
 luna log add "<决策>"       # 记一条决策，自动编号
 luna commit --all -m "..."  # 先过闸门再提交
 ```
