@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "required": ["contracts", "behavior", "regression"],
+  "owner": "lead",
+  "reviewer": "reviewer"
+}

@@ -7,7 +7,7 @@
 
 - **根目录**：命令接受一个可选的路径参数；不传就用当前目录。`check` / `status` / `plan` / `rules` 会自动向上找 `AGENTS.md`。
 - **安装形态**：`npx luna` / 全局 `luna` / 直接 `node bin/luna.mjs`，三种等价。
-- **只读**：除 `init` / `adapters` / `hook` / `log add` / `gen` / `import` 外，其余命令不写任何文件。
+- **只读**：`status` / `find` / `get` / `rules` / `doctor` 等查询命令不写文件；写命令包括 `init` / `adapters` / `hook` / `log add` / `gen` / `import`，以及角色编排的 `plan`（写 pack）、`submit`（写 bus）、`team` 的写子命令、`wiki ingest|capture|approve|reject|recover`、`commit`；`check` 会执行项目探针，而探针可能写文件。
 
 ## commit —— 先过闸门再提交
 
@@ -60,13 +60,39 @@ luna set event <name> --from <模块> --to <模块[,模块]>
 
 适合“状态过时”“载荷加字段”这类修改——以前只能手改 JSON，容易把缩进改坏、产生几百行假 diff。
 
+## 角色编排与 MCP
+
+```sh
+luna mcp --root <目录> [--wiki-root <绝对路径>] [--allow-probes]
+luna mcp --root <目录> --single-agent [--actor <名字>] [--allow-probes]
+luna wiki help
+luna wiki search --genre 卡牌 --domain balance
+luna wiki search --role D3-combat-fx --genre 塔防 --root /path/to/project
+luna wiki get 'design/24_cards#tuning' --detail experiment
+luna wiki get 'design/24_cards#tuning' --detail full
+luna wiki brief "核心循环为什么重复？" --focus gameplay,psychology
+luna wiki brief "调整波次" --genre 塔防 --focus combat
+luna wiki brief "起手卡手" --genre cards,roguelike --metrics examples/design/draw.json
+luna wiki brief "战斗和经济节奏" --metrics examples/design/metrics.json
+luna run --plan [根目录]
+luna solo [根目录] [--actor <名字>]
+luna plan <角色> [根目录] [--json]
+luna inbox <角色> [根目录]
+luna submit <角色> <接口> <file.json> --rev N [--version V] [--inputs JSON] [--knowledge JSON] [--taskId ID --runId ID] [根目录]
+luna check [--role <角色>] [--json] [根目录]
+luna migrate docs/contracts.json --interface <接口> --schema <新 schema 文件>
+```
+
+`roles/` 启用角色编排。CLI 的 `check` 会执行项目探针，须先确认项目可信。MCP 需启动时显式授权。完整流程见 [MCP.md](MCP.md)。知识检索、项目复盘与发布审核见 [WIKI.md](WIKI.md)。
+
 ## team —— 共享任务板
 
 ```bash
 luna team init --by <lead>
 luna team create "标题" [--desc ...] [--blocked-by task-1] [--scopes src/a] --by <名字>
 luna team claim    task-1 --by <名字> --rev N
-luna team complete task-1 --by <名字> --rev N
+luna team complete task-1 --by <名字> --rev N [--allow-probes]
+luna team approve task-1 --by <复核人> --rev N
 luna team release  task-1 --by <名字> --rev N
 luna team reassign task-1 --to <名字> --by <lead> --rev N
 luna team list [--ready] [--json] [--owner 名字]
@@ -81,7 +107,7 @@ luna team rebuild
 2. **就绪**：`blockedBy` 全部完成后才可 `claim`；
 3. **单写者**：文件锁串行化写入，陈旧锁 10 秒回收。
 
-`--scopes` 的重叠只告警、不阻塞。原生 DSH 环境不要用它——那边用会话级任务板（`dsh-agent-team`）。
+有 `roles/` 时，写范围和执行中任务重叠会阻止认领。旧项目保留告警行为。
 
 ## migrate —— 契约版本升级
 
@@ -110,7 +136,7 @@ luna doctor [root]
 
 | 状态 | 判定 | 下一步 |
 | --- | --- | --- |
-| 原生 | 运行在 DSH 里，且安装包内确实带 `dsh-agent-team` | 本会话在「模型与推理等级」菜单打开「使用智能体团队」——会话设置 CLI 改不了 |
+| 原生 | 已设置 `LUNA_ADAPTER=dsh`，运行在 DSH 里且安装包内确实带 `dsh-agent-team` | 本会话在「模型与推理等级」菜单打开「使用智能体团队」——会话设置 CLI 改不了 |
 | 项目级 | 项目里有 `.team/tasks.jsonl` | 直接 `luna team` 用 |
 | 未启用 | 以上都没有 | `luna doctor --fix-team` 建任务板并把约定写进 AGENTS.md |
 
@@ -160,7 +186,7 @@ luna status [root]
 - 模块行是否有对应实现（用工厂名反查 `src/*/`，所以 `level → src/world/` 也能找到）；
 - 欠账里提到的事件是否已经两端接通（`未接` / `无发送` 这类记录过时了）。
 
-## plan —— 派活包骨架
+## plan —— 无 roles/ 时的派活包骨架
 
 ```bash
 luna plan <module> [root]
@@ -216,7 +242,7 @@ luna init [dir] [--git] [--bare] [--force]
 luna adapters [root] [--force]
 ```
 
-写五个入口：`CLAUDE.md`、`.cursor/rules/luna.mdc`、`.github/copilot-instructions.md`、`.windsurfrules`、`.clinerules`。都只指向 `AGENTS.md`，不复制规则。默认跳过已存在文件。
+有 `roles/` 时按角色生成 Claude Code 和 DeepSeek 入口，详见 [MCP.md](MCP.md)。其他项目写五个入口：`CLAUDE.md`、`.cursor/rules/luna.mdc`、`.github/copilot-instructions.md`、`.windsurfrules`、`.clinerules`。都只指向 `AGENTS.md`，不复制规则。默认跳过已存在文件。
 
 ## import / gen —— 契约互转
 
@@ -269,3 +295,19 @@ luna rules [root]
 - Windows 原生可用：自检是 Node 实现，不依赖 bash。提交钩子由 Git for Windows 的 sh 执行。
 - `find` 跳过 `docs/shots/`（截图目录），因为那是证据不是文档。
 - Windows 路径上限 260 字符默认仍生效（系统支持但默认关闭）。项目放浅目录，或开注册表 `LongPathsEnabled=1` + `git config core.longpaths true`。`doctor` 会在路径过长时提示。
+
+## 第三轮验收基线
+
+在框架目录用 `node tools/acceptance.mjs diff /项目目录` 核对变更。审核后用 `node tools/acceptance.mjs approve /项目目录 <expected> <执行人> "理由" <独立复核人> <变更类型> <来源>` 追加基线（与 MCP.md 一致）。命令仅在本地提供。验收策略、迁移步骤和分项判据见 [MCP 使用指南](MCP.md#第三轮升级与验收)。可用 `node bin/luna.mjs mcp --root /项目目录 --role P2` 启动数值助手。
+
+## 发布检查
+
+`luna check` 保持技术检查退出码。发布流水线应在可信项目中运行以下命令，它会执行全部项目探针。
+
+```sh
+luna release-check /项目目录 --baseline "$LUNA_RELEASE_BASELINE" --json
+```
+
+也可以只提供环境变量 LUNA_RELEASE_BASELINE。格式是验收版本号、英文冒号和 64 位小写十六进制摘要。由受保护的目标分支或 CI 使用审核通过的 docs/acceptance.json 末条 rev 和 digest 固定该值。不要从待验工程动态生成。验收工具 diff 的 expected 用于审批变更，不能当作已批准摘要。
+
+退出码 0 表示本次全局检查通过且指定基线完全一致，1 表示发布阻断，2 表示缺少参数或格式错误。JSON 的 release 给出 ready、actual、expected、blockers 与 unconfigured。技术结果保留在 orchestration.technicalPassed。未配置项不计入发布门槛，需要真实体验或数值验收时先配置并审批 [质量策略](MCP.md#第四轮升级与验收)。历史基线可以复验，不能用于要求其他版本的发布。该命令只做检查。

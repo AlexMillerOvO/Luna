@@ -15,15 +15,16 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { safePath } from '../src/core/paths.mjs';
 
-const ROOT = path.resolve(process.argv[2] || '.');
-const CONTRACTS = path.join(ROOT, 'docs', 'CONTRACTS.md');
-const SRC = path.join(ROOT, 'src');
+const ROOT = fs.realpathSync(process.argv[2] || '.');
+const CONTRACTS = safePath(ROOT, 'docs/CONTRACTS.md');
+const SRC = safePath(ROOT, 'src');
 
 // —— 已知欠账：从项目根目录的 .audit-known.json 读取（没有就当空）。
 // 标准本身保持零容忍；每个项目把自己的历史欠账登记在自己的仓库里，修一条删一条。
 // 格式：{ "ghost": [], "undocumented": [], "deadListener": [], "deps": [] }
-const KNOWN_FILE = path.join(ROOT, '.audit-known.json');
+const KNOWN_FILE = safePath(ROOT, '.audit-known.json');
 const KNOWN_DRIFT = (() => {
   const empty = { ghost: [], undocumented: [], deadListener: [], status: [], deps: [] };
   if (!fs.existsSync(KNOWN_FILE)) return empty;
@@ -31,7 +32,7 @@ const KNOWN_DRIFT = (() => {
     const raw = JSON.parse(fs.readFileSync(KNOWN_FILE, 'utf8'));
     return { ...empty, ...raw };
   } catch (e) {
-    console.log(`${C.yellow}!${C.off} .audit-known.json 解析失败，按空欠账处理：${e.message}`);
+    console.log(`! .audit-known.json 解析失败，按空欠账处理：${e.message}`);
     return empty;
   }
 })();
@@ -46,7 +47,8 @@ function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
   for (const name of fs.readdirSync(dir)) {
     const p = path.join(dir, name);
-    const st = fs.statSync(p);
+    const st = fs.lstatSync(p);
+    if (st.isSymbolicLink() || (!st.isFile() && !st.isDirectory())) continue;
     if (st.isDirectory()) walk(p, out);
     else if (p.endsWith('.js') || p.endsWith('.mjs')) out.push(p);
   }
@@ -141,11 +143,12 @@ for (const line of section(md, 4).split('\n')) {
 // 模块名 → 实现文件：先找 src/<name>/index.js，再找任意目录下的同名文件。
 // 这样逻辑模块名（props / level / backdrop / ground）与物理目录（world/）解耦。
 function resolveModule(name) {
-  const direct = path.join(SRC, name, 'index.js');
-  if (fs.existsSync(direct)) return direct;
+  const direct = safePath(ROOT, 'src/' + name + '/index.js');
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct;
   if (!fs.existsSync(SRC)) return null;
   for (const dir of fs.readdirSync(SRC)) {
-    const p = path.join(SRC, dir, `${name}.js`);
+    if (!fs.lstatSync(path.join(SRC, dir)).isDirectory()) continue;
+    const p = safePath(ROOT, 'src/' + dir + '/' + name + '.js');
     if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
   }
   return null;
@@ -168,7 +171,7 @@ else if (!missing.length) ok('全部有对应实现');
 else { bad(`缺失 ${missing.length} 个`); missing.forEach((m) => say(`    ${m}`)); newDrift += missing.length; }
 
 // 5) 跨组依赖：项目根 .audit-deps.json 声明分组（可选，缺省跳过并提示）
-const DEPS_FILE = path.join(ROOT, '.audit-deps.json');
+const DEPS_FILE = safePath(ROOT, '.audit-deps.json');
 say('');
 if (!fs.existsSync(DEPS_FILE)) {
   warn('未配置 .audit-deps.json，跳过跨组依赖检查');

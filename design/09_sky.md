@@ -2,10 +2,12 @@
 
 > **何时读我**：要做天空、室外光、室内外切换、雨/雷；或者"室内是黑的""金属没反射"时。
 
+<!-- slice: overview -->
 ## 定位
 
 环境不是背景图，而是一套"光照来源"：天空给方向感和漫反射，环境贴图给金属反射和间接光，天气给动态变化。
 
+<!-- slice: pipeline -->
 ## 流水线
 
 ```
@@ -18,6 +20,7 @@
 地面：水洼遮罩 + 平面反射（可选）+ 湿润度查询
 ```
 
+<!-- slice: shader -->
 ## 天空着色器
 
 ```glsl
@@ -32,6 +35,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 
 两个经验值：`pow` 的指数决定太阳大小（40 = 小而锐），投影平面的分母决定云在天顶的拉伸程度。
 
+<!-- slice: pmrem -->
 ## 环境贴图（PMREM）
 
 把天空球单独渲染进一个场景，用 `PMREMGenerator.fromScene()` 烘一张环境贴图，赋给 `scene.environment`。
@@ -40,6 +44,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 - 烘一次就够，不要每帧烘。
 - 烘焙时用一个"环境模式"的着色器变体：弱化太阳高光、去掉闪电，否则环境贴图会带入动态元素。
 
+<!-- slice: probes -->
 ## 室内环境探针
 
 室外用天空，室内需要另一套：在房间中心拍一张 cubemap → PMREM → 给该区域的材质换上。
@@ -50,6 +55,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 - 进出房间时用插值切换，不要瞬切（会看到反射跳变）。
 - 廉价替代：只给"室内材质"换 envMap 强度，不换贴图。
 
+<!-- slice: shadows -->
 ## 阴影相机拟合
 
 定向光的正交阴影相机要按场景 AABB 自动拟合：
@@ -61,6 +67,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 
 硬编码 ±45 会在场景变大时出现"边缘没阴影"，也会让阴影贴图精度浪费在大片空地上。
 
+<!-- slice: weather -->
 ## 天气
 
 | 元素 | 做法 |
@@ -72,6 +79,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 
 雨不要在相机正前方堆——要分布在玩家周围，否则看起来像一堵墙。
 
+<!-- slice: pitfalls -->
 ## 常见坑
 
 | 现象 | 原因 | 修法 |
@@ -82,6 +90,7 @@ col = mix(col, cloudColor, fbm(cuv) * smoothstep(-0.04, 0.22, d.y));
 | 阴影边缘发虚/缺失 | 阴影相机范围不对 | 按 AABB 拟合 |
 | 探针里出现枪/粒子 | 层没排除 | 用 layer 过滤 |
 
+<!-- slice: acceptance -->
 ## 验收判据
 
 1. 室外截图：天空有渐变、太阳、云；金属有高光。

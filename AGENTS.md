@@ -113,7 +113,7 @@
 - 改契约/加事件 → `agents-luna/orchestration/03_contracts.md`
 - 反复出现的怪问题 → `agents-luna/orchestration/08_pitfalls.md`
 - 收到回报要判断、或同一处改到第三轮 → `agents-luna/orchestration/09_judgment.md`
-- 要写贴图 / 材质 / 模型 / 音效 / 后处理 → `agents-luna/design/index.md`（先索引，再只读一篇）
+- 查设计时先用 `luna_knowledge_search` 按角色、品类和领域取短条，按 id 用 `luna_knowledge_get` 单取所需字段。离线可用 `luna wiki search` 或查 `agents-luna/design/index.md` 中对应切片
 - 项目接口 / 状态 / 数值 → `docs/CONTRACTS.md`（接口细节以它为准）、`docs/STATE.md`、`docs/TUNING.md`
 
 ## 10. 自定义规则（默认空白）

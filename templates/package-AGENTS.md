@@ -8,7 +8,7 @@
 | 先搞清分工与边界 | `agents-luna/AGENTS.md`（规则本体，改三处即用） |
 | 十分钟从空目录跑通 | `agents-luna/TUTORIAL.md` |
 | 命令怎么用、边界在哪 | `agents-luna/CLI.md` |
-| 查某个设计做法 | `agents-luna/design/index.md`（按需查，只读命中那一篇） |
+| 查某个设计做法 | `luna_knowledge_search` 查短条，`luna_knowledge_get` 按 id 取所需字段 |
 | 全景与失效模式 | `agents-luna/orchestration/handbook.md` |
 
 **第一步**：

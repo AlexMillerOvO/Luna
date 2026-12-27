@@ -30,7 +30,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse, render, eventIndex, validate, SCHEMA_VERSION, rowRaw, ENUM_TO_EMOJI } from '../src/blocks.mjs';
-import { migrate } from '../src/migrations.mjs';
+import { migrate, migrateInterface } from '../src/migrations.mjs';
+import { writeAtomic } from '../src/core/paths.mjs';
+import { orchestrationCommand } from '../src/core/cli.mjs';
+import { writeRoleAdapters } from '../src/adapters/roles.mjs';
+import { checkProject } from '../src/core/check.mjs';
+import { nativeTeam } from '../src/adapters/dsh.mjs';
 import { main as teamMain } from '../src/team.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +45,7 @@ const posix = (p) => p.split(path.sep).join('/');
 const TEXT_EXT = new Set(['.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.json', '.yml', '.yaml', '.css', '.html', '.sh', '.py']);
 const MAX_FILE = 512 * 1024;
 
-const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots',
+const SKIP = new Set(['.git', '.luna', '.team', 'node_modules', 'dist', 'build', '.DS_Store', 'shots',
   '.next', 'out', 'target', 'coverage', 'vendor', '.venv', 'tmp', 'logs']);
 
 function die(msg, code = 1) {
@@ -50,9 +55,17 @@ function die(msg, code = 1) {
 function usage() {
   console.log(`luna <命令> [参数] [根目录]
 
-  check [--json] [根目录]       跑闸门（--json 供机器读取）
+  mcp [--role 助手] [--root 目录] [--wiki-root 共享目录] [--allow-probes]  启动本地 stdio MCP
+  wiki <命令>                   策划决策、知识检索、摄入、复盘和审核（wiki help）
+  run --plan [根目录]           查看角色批次和就绪状态
+  solo [根目录] [--actor 名字]   单模型单人模式的串行总览
+  plan <角色> [根目录] [--json] 生成预算内上下文包
+  inbox <角色> [根目录]         查看输入版本
+  submit <角色> <接口> <文件> --rev N [--version V] [--inputs JSON] [--knowledge JSON] [--taskId ID --runId ID] [根目录]
+  check [--json] [--role 名] [根目录]  跑闸门，仅做技术检查（会执行项目探针）
+  release-check --baseline 版本:摘要 [--json] [根目录]  按外部基线检查发布条件
   status [根目录]               模块状态（读 docs/STATE.md）
-  plan <模块> [根目录]          生成 8 段派活包骨架
+  plan <模块> [根目录]          无 roles/ 时生成 8 段派活包骨架
   log add "<标题>" [根目录]     追加一条决策
   log find <关键词> [根目录]    检索决策
   hook [根目录]                 安装 pre-commit 钩子
@@ -61,7 +74,7 @@ function usage() {
   doctor [根目录] [--fix-team]  环境检查；--fix-team 建项目级任务板
   team <命令>                   共享任务板（init/create/claim/complete/list…）
   commit [git 参数]             先过闸门再提交
-  migrate <contracts.json>      契约版本升级
+  migrate <contracts.json> [--interface 名 --schema 文件]  契约或接口升级
   resolve <contracts.json>      契约冲突合并
   add event <名> --payload ...  追加事件
   set event <名> --status ok    修改现有事件
@@ -91,75 +104,39 @@ function walk(dir, out = [], depth = 0, all = false) {
   return out;
 }
 
-// —————————————————————————————————— 契约生成物一致性
-// docs/contracts.json 存在时，要求 docs/CONTRACTS.md 等于 gen(json) 的输出。
-// 这样"手改 md"会被抓住，schema 才真的是唯一来源。
-function checkGenerated(root) {
-  const jsonPath = path.join(root, 'docs', 'contracts.json');
-  const mdPath = path.join(root, 'docs', 'CONTRACTS.md');
-  if (!fs.existsSync(jsonPath)) return { skipped: true };
-  if (!fs.existsSync(mdPath)) return { ok: false, error: 'docs/contracts.json 存在但 CONTRACTS.md 缺失' };
-  let model;
-  try { model = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); }
-  catch (e) { return { ok: false, error: `contracts.json 解析失败：${e.message}` }; }
-  const v = validate(model);
-  if (!v.ok) return { ok: false, error: `contracts.json 结构不合法：${v.errors[0]}`, errors: v.errors };
-  const expected = render(model);
-  const actual = fs.readFileSync(mdPath, 'utf8').replace(/\r\n/g, '\n');
-  if (expected === actual) return { ok: true };
-  const a = actual.split('\n');
-  const b = expected.split('\n');
-  let i = 0;
-  while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
-  return { ok: false, error: `CONTRACTS.md 与 contracts.json 不一致（第 ${i + 1} 行）`, actual: a[i] ?? '(无)', expected: b[i] ?? '(无)' };
-}
-
-// —————————————————————————————————— check
-function cmdCheck(root, asJson) {
-  const isProject = fs.existsSync(path.join(root, 'docs', 'CONTRACTS.md'));
-  const isStandard = fs.existsSync(path.join(root, 'tools', 'selfcheck.mjs'));
-  if (!isProject && !isStandard) die('既不是项目（缺 docs/CONTRACTS.md），也不是标准目录（缺 tools/selfcheck.mjs）', 2);
-  const audit = path.join(STD, 'tools', 'audit-docs.mjs');
-  const self = path.join(STD, 'tools', 'selfcheck.mjs');
-  const bin = process.execPath;
-  const args = isProject ? [audit, root] : [self, root];
-
-  const gen = checkGenerated(root);
-
-  if (!asJson) {
-    if (gen.skipped) console.log('! 契约生成未启用（无 docs/contracts.json）');
-    else if (gen.ok) console.log('✓ 契约生成物一致');
-    else {
-      console.log(`✗ ${gen.error}`);
-      if (gen.actual !== undefined) {
-        console.log(`    文件：${gen.actual.slice(0, 80)}`);
-        console.log(`    应为：${gen.expected.slice(0, 80)}`);
-      }
-      console.log('    修法：改 contracts.json 后重新 luna gen');
-    }
-    const r = spawnSync(bin, args, { stdio: 'inherit' });
-    if (r.error) die(r.error.message);
-    console.log('[END]');
-    process.exit(gen.ok === false ? 1 : (r.status ?? 1));
+function cmdCheck(root, asJson, role, pin) {
+  const { report, log } = checkProject(fs.realpathSync(root), { role, runProbes: true });
+  const result=report.orchestration;
+  if (pin) {
+    const regression=result?.quality.regression;
+    const actual=regression?.rev ? regression.rev+':'+regression.previous : null;
+    const blockers=[...new Set([...(result?.releaseBlockers||[]),...report.failures])];
+    if (pin!==actual) blockers.push('外部验收基线不匹配');
+    if (!result?.releaseReady && !blockers.length) blockers.push('缺少全局可玩验收');
+    const unconfigured=Object.entries(result?.quality||{}).filter(([,v])=>v.status==='unconfigured').map(([k])=>k);
+    const ready=!blockers.length;
+    report.release={ready,expected:pin,actual,blockers,unconfigured};
+    if (result) result.releaseReady=ready;
+    report.pass=ready;
+    report.code=ready?0:1;
   }
-
-  const r = spawnSync(bin, args, { encoding: 'utf8' });
-  if (r.error) die(r.error.message);
-  const strip = (x) => (x || '').replace(/\x1b\[[0-9;]*m/g, '');
-  const text = strip((r.stdout || '') + (r.stderr || ''));
-  const failures = text.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('✗')).slice(0, 10);
-  const contracts = gen.skipped ? 'skipped' : (gen.ok ? 'ok' : (gen.error || 'mismatch'));
-  if (gen.ok === false) failures.unshift(`✗ ${gen.error}`);
-  const pass = r.status === 0 && gen.ok !== false;
-  console.log(JSON.stringify({
-    pass,
-    code: pass ? 0 : (r.status || 1),
-    mode: isProject ? 'project' : 'standard',
-    root: posix(path.relative(ROOT, root)) || '.',
-    contracts,
-    failures,
-  }, null, 2));
-  process.exit(pass ? 0 : 1);
+  if (asJson) console.log(JSON.stringify(report, null, 2));
+  else {
+    console.log(log);
+    for (const warning of report.orchestration?.warnings || []) console.log('! ' + warning);
+    for (const probe of report.orchestration?.probes || []) console.log(probe.id, probe.status);
+    for (const failure of report.failures) console.log(failure);
+    if (pin) {
+      const {actual,blockers,unconfigured}=report.release;
+      console.log('基线',actual,'预期',pin);
+      console.log('阻断项',blockers.join(', ')||'无','未配置',unconfigured.join(', ')||'无');
+      console.log(report.pass?'[END] RELEASE PASS':'[END] RELEASE BLOCKED');
+    } else {
+      if (result) console.log('技术检查仅判断技术结果，发布请用 release-check。当前工程 releaseReady='+result.releaseReady);
+      console.log(report.pass ? '[END] PASS' : '[END] FAIL');
+    }
+  }
+  process.exitCode = report.code;
 }
 
 // —————————————————————————————————— status
@@ -321,7 +298,7 @@ function cmdGetModule(name, root) {
     console.log(`module    ${blk.title}`);
     blk.lines.filter((l) => l.trim()).slice(0, 10).forEach((l) => console.log(l.trim().slice(0, 110)));
     const docs = designRefs(name, findModuleDir(root, name, blk));
-    if (docs) console.log(`read      agents-luna/${docs}（按需读，最多两篇）`);
+    if (docs) console.log(`wiki      ${docs}`);
     console.log(`source    docs/contracts.json`);
     console.log('[END]');
     return;
@@ -336,7 +313,7 @@ function cmdGetModule(name, root) {
     if (lines[i].trim()) { console.log(lines[i].trim().slice(0, 110)); n++; }
   }
   const docs2 = designRefs(name, null);
-  if (docs2) console.log(`read      agents-luna/${docs2}（按需读，最多两篇）`);
+  if (docs2) console.log(`wiki      ${docs2}`);
   console.log(`source    ${posix(path.relative(root, file))}:${start + 1}`);
   console.log('[END]');
 }
@@ -430,7 +407,7 @@ const DOC_TITLE = {
   '13_post-processing': '后处理与光照',
 };
 
-// 返回 "design/04_level-props.md（关卡与道具）、design/13_post-processing.md（后处理与光照）"
+// 旧式模块派工也只提供短条检索入口和可追溯的出处。
 function designRefs(name, dir) {
   const mod = dir && !dir.startsWith('<') ? path.basename(dir) : '';
   const docs = [];
@@ -438,7 +415,9 @@ function designRefs(name, dir) {
     if (k && DOC_MAP[k]) for (const d of DOC_MAP[k]) if (!docs.includes(d)) docs.push(d);
   }
   if (!docs.length) return null;
-  return docs.map((d) => `design/${d}.md（${DOC_TITLE[d] || d}）`).join('、');
+  const tags = docs.map(d => d.slice(3));
+  const sources = docs.map(d => `agents-luna/design/${d}.md（${DOC_TITLE[d] || d}）`);
+  return `luna wiki search --tag ${tags[0]}，按需换标签 [${tags.join(', ')}]。只取命中切片。出处 ${sources.join('、')}`;
 }
 
 // 模块名与目录名不一定相同（level → src/world/），用工厂名反查
@@ -484,7 +463,7 @@ function cmdPlan(name, root) {
 3. 现状与根因：<待填：文件 + 行号；写不出位置就说明还没定位，不要发>
 4. 改动范围
    - 可改：${dir}
-   - 只读：src/core/、其他分支目录${docs ? `\n   - 先读：agents-luna/${docs}（按需读，最多两篇）` : ''}
+   - 只读：src/core/、其他分支目录${docs ? `\n   - 速查  ${docs}` : ''}
 5. 契约影响：<待填：无 / 新增事件 X，载荷 {...}>
 6. 验收
    - 命令：npm run verify -- --show=${name}
@@ -579,6 +558,7 @@ function splitConflict(text) {
 }
 
 function blockKey(b) {
+  if (b.type === 'interface') return 'interface:' + b.name;
   if (b.type === 'module') return 'module:' + b.title;
   if (b.type === 'table') return 'table:' + b.kind;
   return 'raw:' + (b.lines || []).join('\n');
@@ -617,6 +597,9 @@ function cmdResolve(file) {
         else if (ra.raw !== rb.raw) conflicts.push(`${rowKey(a, rb)}（内容不同）`);
       }
       a.rows = merged;
+    } else if (a.type === 'interface') {
+      if (JSON.stringify(a) !== JSON.stringify(b)) conflicts.push(k);
+      else auto.push(k);
     } else if (a.type === 'module') {
       if ((a.lines || []).join('\n') !== (b.lines || []).join('\n')) conflicts.push(k);
       else auto.push(k);
@@ -687,11 +670,28 @@ function cmdSet(sub, name, flags, root) {
 }
 
 // —————————————————————————————————— migrate
-function cmdMigrate(file) {
+function cmdMigrate(file, flags) {
   if (!file) { usage(); process.exit(2); }
   if (!fs.existsSync(file)) die(`找不到 ${file}`, 2);
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   const v = raw.version;
+  if (flags.interface || flags.schema) {
+    if (typeof flags.interface !== 'string' || typeof flags.schema !== 'string') {
+      die('用法 luna migrate docs/contracts.json --interface <接口> --schema <新 schema 文件>', 2);
+    }
+    const schema = JSON.parse(fs.readFileSync(flags.schema, 'utf8'));
+    const next = migrateInterface(raw, flags.interface, schema);
+    const result = validate(next);
+    if (!result.ok) die(result.errors.join('\n'));
+    const spec = next.blocks.find(b => b.type === 'interface' && b.name === flags.interface);
+    const backup = file + '.' + spec.name + '.v' + (spec.version - 1) + '.bak';
+    fs.copyFileSync(file, backup, fs.constants.COPYFILE_EXCL);
+    writeAtomic(fs.realpathSync(path.dirname(file)), path.basename(file), JSON.stringify(next, null, 2) + '\n');
+    console.log('✓ ' + spec.name + ' 升至 v' + spec.version + '，原文件备份 ' + backup);
+    console.log('更新角色引用 ' + [spec.producer, ...spec.consumers].join(', ') +
+      '，运行 luna gen 后按原 rev 提交新版产物。');
+    return;
+  }
   if (v > SCHEMA_VERSION) die(`文件是 v${v}，本工具只支持到 v${SCHEMA_VERSION}；请升级 luna`, 1);
   if (v === SCHEMA_VERSION) { console.log(`✓ 已是最新（v${v}）`); console.log('[END]'); return; }
   let res;
@@ -727,27 +727,11 @@ function cmdCommit(args, root) {
 }
 
 // —————————————————————————————————— doctor
-// 团队能力探测：优先原生（DSH），其次项目级任务板（.team/）
+// 优先使用项目级任务板，设置 LUNA_ADAPTER=dsh 时额外探测宿主。
 function detectTeam(root) {
   const dir = path.resolve(root, process.env.TEAM_DIR || '.team');
   if (fs.existsSync(path.join(dir, 'tasks.jsonl'))) return { kind: 'file', dir };
-  // 原生：本进程跑在 DSH 里，且安装目录里确实带了 dsh-agent-team
-  const inst = process.env.DSH_INSTALL_DIR || '';
-  // DSH_INSTALL_DIR 指向 asar 内部的虚拟路径，取它前面那段真实文件
-  const m = inst.match(/^(.*?\.asar)/);
-  const cands = [m && m[1], inst && path.join(inst, 'app.asar')].filter(Boolean);
-  if (process.env.DSH_INSTALL_DIR || process.env.DSH_HOME) {
-    for (const cand of cands) {
-      try {
-        if (!fs.existsSync(cand)) continue;
-        const fd = fs.openSync(cand, 'r');
-        const b = Buffer.alloc(8 * 1024 * 1024);
-        const n = fs.readSync(fd, b, 0, b.length, 0);
-        fs.closeSync(fd);
-        if (b.subarray(0, n).includes('dsh-agent-team')) return { kind: 'native' };
-      } catch { /* 读不到就当没有 */ }
-    }
-  }
+  if (process.env.LUNA_ADAPTER === 'dsh' && nativeTeam()) return { kind: 'native' };
   return { kind: 'none' };
 }
 
@@ -894,6 +878,11 @@ function writeAdapters(root, force) {
 }
 
 function cmdAdapters(root, force) {
+  if (fs.existsSync(path.join(root, 'roles'))) {
+    const { written, skipped } = writeRoleAdapters(fs.realpathSync(root), force);
+    console.log('✓ Claude Code / DeepSeek 角色入口，写入 ' + written.length + ' 个，跳过 ' + skipped.length + ' 个');
+    return;
+  }
   if (!fs.existsSync(path.join(root, 'AGENTS.md'))) die(`${root} 下没有 AGENTS.md；先 luna init 或手放一份`, 2);
   const { n, skipped } = writeAdapters(root, force);
   console.log(`✓ 写入 ${n} 个适配文件，跳过 ${skipped} 个已存在的（加 --force 覆盖）`);
@@ -1140,122 +1129,161 @@ function cmdGen(inFile, outFile) {
 
 // —————————————————————————————————— dispatch
 const [cmd, ...rest] = process.argv.slice(2);
-if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') { usage(); process.exit(0); }
-
-// 位置参数里最后一个如果是已存在目录，就当作根目录
-function takeRoot(args) {
-  const last = args[args.length - 1];
-  if (last && fs.existsSync(last) && fs.statSync(last).isDirectory()) return path.resolve(args.pop());
-  return ROOT;
-}
-
-if (cmd === 'plan') { const a = rest.slice(); const root = takeRoot(a); cmdPlan(a[0], root); process.exit(0); }
-
-if (cmd === 'init') {
-  const a = rest.filter((x) => !x.startsWith('--'));
-  const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
-  cmdInit(a[0], opts);
-  process.exit(0);
-}
-
-if (cmd === 'set') {
-  const a = rest.slice();
-  const root = takeRoot(a);
-  const sub = a[0];
-  const name = a[1];
-  const flags = parseFlags(a.slice(2));
-  cmdSet(sub, name, flags, root);
-  process.exit(0);
-}
-
-if (cmd === 'add') {
-  const a = rest.slice();
-  const root = takeRoot(a);
-  const sub = a[0];
-  const name = a[1];
-  const flags = parseFlags(a.slice(2));
-  cmdAdd(sub, name, flags, root);
-  process.exit(0);
-}
-
-if (cmd === 'resolve') {
-  cmdResolve(rest.find((x) => !x.startsWith('--')));
-  process.exit(0);
-}
-
-if (cmd === 'migrate') {
-  cmdMigrate(rest.find((x) => !x.startsWith('--')));
-  process.exit(0);
-}
-
-if (cmd === 'commit') {
-  const a = rest.slice();
-  cmdCommit(a, ROOT);
-  process.exit(0);
-}
-
-if (cmd === 'team') {
-  const a = rest.slice();
-  const root = takeRoot(a);
-  teamMain(a, { baseDir: root });
-  process.exit(0);
-}
-
-if (cmd === 'doctor') {
-  const a = rest.filter((x) => !x.startsWith('--'));
-  const root = a.length ? path.resolve(a[0]) : ROOT;
-  if (rest.includes('--fix-team')) {
-    const who = (rest.find((x) => x.startsWith('--by=')) || '').split('=')[1] || process.env.USER || 'lead';
-    setupTeam(root, who);
-    console.log('');
+try {
+  if (cmd === 'mcp') {
+    const { serve } = await import('../src/core/server.mjs');
+    await serve(rest);
+  } else if (cmd === 'wiki') {
+    const { wikiCommand } = await import('../src/core/wiki-cli.mjs');
+    wikiCommand(rest);
+  } else {
+    const handled = ['plan', 'run', 'solo', 'submit', 'inbox'].includes(cmd) && orchestrationCommand(cmd, rest);
+    if (!handled) main();
   }
-  cmdDoctor(root);
-  process.exit(0);
+} catch (e) {
+  console.error('✗ ' + e.message);
+  process.exitCode = 1;
 }
 
-if (cmd === 'adapters') {
-  const a = rest.filter((x) => !x.startsWith('--'));
-  cmdAdapters(a.length ? path.resolve(a[0]) : ROOT, rest.includes('--force'));
-  process.exit(0);
+function main() {
+  if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') { usage(); process.exit(0); }
+
+  // 位置参数里最后一个如果是已存在目录，就当作根目录。
+  // 但紧跟在 --选项 之后的目录是选项的值（例如 --scopes src/input/），不能吞成根目录。
+  function takeRoot(args) {
+    const last = args[args.length - 1];
+    if (!(last && fs.existsSync(last) && fs.statSync(last).isDirectory())) return ROOT;
+    if (args.length > 1 && args[args.length - 2].startsWith('--')) return ROOT;
+    return path.resolve(args.pop());
+  }
+
+  if (cmd === 'plan') { const [name, root = ROOT] = rest; cmdPlan(name, path.resolve(root)); return; }
+  if (cmd === 'check' || cmd === 'release-check') {
+    const release=cmd==='release-check';
+    let role, root, pin;
+    for (let i = 0; i < rest.length; i++) {
+      const x = rest[i];
+      if (x === '--json') continue;
+      if (release && x==='--baseline' && pin===undefined) {
+        pin=rest[++i] || '';
+      } else if (!release && (x === '--role' || x.startsWith('--role='))) {
+        role = x === '--role' ? rest[++i] : x.slice(7);
+        if (!role || role.startsWith('--')) die('需要 --role <角色>', 2);
+      } else if (!root && !x.startsWith('--')) root = x;
+      else die('未知参数 ' + x, 2);
+    }
+    if (release) {
+      pin ??= process.env.LUNA_RELEASE_BASELINE;
+      if (!/^[1-9]\d*:[0-9a-f]{64}$/.test(pin||'')) die('请由目标分支或 CI 提供 --baseline 版本:摘要 或 LUNA_RELEASE_BASELINE',2);
+    }
+    return cmdCheck(root || ROOT, rest.includes('--json'), role, pin);
+  }
+
+  if (cmd === 'init') {
+    const a = rest.filter((x) => !x.startsWith('--'));
+    const opts = { git: rest.includes('--git'), force: rest.includes('--force'), bare: rest.includes('--bare') };
+    cmdInit(a[0], opts);
+    process.exit(0);
+  }
+
+  if (cmd === 'set') {
+    const a = rest.slice();
+    const root = takeRoot(a);
+    const sub = a[0];
+    const name = a[1];
+    const flags = parseFlags(a.slice(2));
+    cmdSet(sub, name, flags, root);
+    process.exit(0);
+  }
+
+  if (cmd === 'add') {
+    const a = rest.slice();
+    const root = takeRoot(a);
+    const sub = a[0];
+    const name = a[1];
+    const flags = parseFlags(a.slice(2));
+    cmdAdd(sub, name, flags, root);
+    process.exit(0);
+  }
+
+  if (cmd === 'resolve') {
+    cmdResolve(rest.find((x) => !x.startsWith('--')));
+    process.exit(0);
+  }
+
+  if (cmd === 'migrate') {
+    cmdMigrate(rest[0], parseFlags(rest.slice(1)));
+    process.exit(0);
+  }
+
+  if (cmd === 'commit') {
+    const a = rest.slice();
+    cmdCommit(a, ROOT);
+    process.exit(0);
+  }
+
+  if (cmd === 'team') {
+    const a = rest.slice();
+    const root = takeRoot(a);
+    teamMain(a, { baseDir: root });
+    process.exit(0);
+  }
+
+  if (cmd === 'doctor') {
+    const a = rest.filter((x) => !x.startsWith('--'));
+    const root = a.length ? path.resolve(a[0]) : ROOT;
+    if (rest.includes('--fix-team')) {
+      const who = (rest.find((x) => x.startsWith('--by=')) || '').split('=')[1] || process.env.USER || 'lead';
+      setupTeam(root, who);
+      console.log('');
+    }
+    cmdDoctor(root);
+    process.exit(0);
+  }
+
+  if (cmd === 'adapters') {
+    const a = rest.filter((x) => !x.startsWith('--'));
+    cmdAdapters(a.length ? path.resolve(a[0]) : ROOT, rest.includes('--force'));
+    process.exit(0);
+  }
+
+  if (cmd === 'hook') { const a = rest.slice(); const root = takeRoot(a); cmdHook(root); process.exit(0); }
+
+  if (cmd === 'log') {
+    const sub = rest[0];
+    const a = rest.slice(1);
+    const root = takeRoot(a);
+    if (sub === 'add') { cmdLogAdd(a[0], root, parseFlags(a.slice(1))); process.exit(0); }
+    if (sub === 'find') { cmdLogFind(a[0], root); process.exit(0); }
+    usage(); process.exit(2);
+  }
+
+  if (cmd === 'import' || cmd === 'gen') {
+    const [a1, a2] = rest;
+    cmd === 'import' ? cmdImport(a1, a2) : cmdGen(a1, a2);
+    process.exit(0);
+  }
+
+  const flags = rest.filter((a) => a.startsWith('--'));
+  const positional = rest.filter((a) => !a.startsWith('--'));
+  const last = positional[positional.length - 1];
+  const rootArg = last && fs.existsSync(last) && fs.statSync(last).isDirectory()
+    ? path.resolve(positional.pop()) : ROOT;
+
+  if (cmd === 'status') { if (rest.includes('--check')) statusCheck(rootArg); else cmdStatus(rootArg); }
+  else if (cmd === 'rules') cmdRules(rootArg);
+  else if (cmd === 'find') {
+    const flags = rest.filter((x) => x.startsWith('--'));
+    const maxArg = flags.find((x) => x.startsWith('--max='));
+    cmdFind(rest.find((x) => !x.startsWith('--')), rootArg, {
+      all: flags.includes('--all'),
+      max: maxArg ? Number(maxArg.split('=')[1]) || 15 : 15,
+    });
+  }
+  else if (cmd === 'get') {
+    const sel = rest[0] || '';
+    const m = sel.match(/^(event|module):(.+)$/);
+    if (!m) { usage(); process.exit(2); }
+    m[1] === 'event' ? cmdGetEvent(m[2], rootArg) : cmdGetModule(m[2], rootArg);
+  } else { usage(); process.exit(2); }
 }
-
-if (cmd === 'hook') { const a = rest.slice(); const root = takeRoot(a); cmdHook(root); process.exit(0); }
-
-if (cmd === 'log') {
-  const sub = rest[0];
-  const a = rest.slice(1);
-  const root = takeRoot(a);
-  if (sub === 'add') { cmdLogAdd(a[0], root, parseFlags(a.slice(1))); process.exit(0); }
-  if (sub === 'find') { cmdLogFind(a[0], root); process.exit(0); }
-  usage(); process.exit(2);
-}
-
-if (cmd === 'import' || cmd === 'gen') {
-  const [a1, a2] = rest;
-  cmd === 'import' ? cmdImport(a1, a2) : cmdGen(a1, a2);
-  process.exit(0);
-}
-
-const flags = rest.filter((a) => a.startsWith('--'));
-const positional = rest.filter((a) => !a.startsWith('--'));
-const last = positional[positional.length - 1];
-const rootArg = last && fs.existsSync(last) && fs.statSync(last).isDirectory()
-  ? path.resolve(positional.pop()) : ROOT;
-
-if (cmd === 'check') cmdCheck(rootArg, flags.includes('--json'));
-else if (cmd === 'status') { if (rest.includes('--check')) statusCheck(rootArg); else cmdStatus(rootArg); }
-else if (cmd === 'rules') cmdRules(rootArg);
-else if (cmd === 'find') {
-  const flags = rest.filter((x) => x.startsWith('--'));
-  const maxArg = flags.find((x) => x.startsWith('--max='));
-  cmdFind(rest.find((x) => !x.startsWith('--')), rootArg, {
-    all: flags.includes('--all'),
-    max: maxArg ? Number(maxArg.split('=')[1]) || 15 : 15,
-  });
-}
-else if (cmd === 'get') {
-  const sel = rest[0] || '';
-  const m = sel.match(/^(event|module):(.+)$/);
-  if (!m) { usage(); process.exit(2); }
-  m[1] === 'event' ? cmdGetEvent(m[2], rootArg) : cmdGetModule(m[2], rootArg);
-} else { usage(); process.exit(2); }

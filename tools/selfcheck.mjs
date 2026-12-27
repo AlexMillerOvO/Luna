@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(process.argv[2] || '.');
-const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots']);
+const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', '.DS_Store', 'shots', '.luna', '.team']);
 let fail = 0;
 const bad = (s) => { console.log(`✗ ${s}`); fail = 1; };
 const ok = (s) => console.log(`✓ ${s}`);
@@ -18,7 +18,7 @@ function walk(dir, out = [], depth = 0) {
   let ents = [];
   try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
   for (const e of ents) {
-    if (SKIP.has(e.name)) continue;
+    if (e.isSymbolicLink() || SKIP.has(e.name)) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, out, depth + 1);
     else if (e.name.endsWith('.md')) out.push(p);
@@ -59,10 +59,10 @@ const listDir = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.end
   let m = 0;
   for (const f of walk(ROOT)) {
     const s = read(f);
-    for (const mm of s.matchAll(/`((?:orchestration|design)\/[0-9]{2}_[a-z-]+\.md)`/g)) {
+    for (const mm of s.matchAll(/`((?:orchestration|design)\/[0-9]{2}_[a-z0-9-]+\.md)`/g)) {
       if (!fs.existsSync(path.join(ROOT, mm[1]))) { bad(`引用不存在：${mm[1]}（来自 ${rel(f)}）`); m = 1; }
     }
-    for (const mm of s.matchAll(/`([0-9]{2}_[a-z-]+\.md)`/g)) {
+    for (const mm of s.matchAll(/`([0-9]{2}_[a-z0-9-]+\.md)`/g)) {
       const p = path.join(path.dirname(f), mm[1]);
       if (!fs.existsSync(p)) { bad(`同目录引用不存在：${rel(f)} -> ${mm[1]}`); m = 1; }
     }
@@ -105,7 +105,7 @@ const listDir = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((n) => n.end
   let m = 0;
   const idxFile = path.join(ROOT, 'design', 'index.md');
   const idx = new Set(
-    (fs.existsSync(idxFile) ? read(idxFile) : '').match(/[0-9]{2}_[a-z-]+\.md/g) || [],
+    (fs.existsSync(idxFile) ? read(idxFile) : '').match(/[0-9]{2}_[a-z0-9-]+\.md/g) || [],
   );
   const files = new Set(listDir(path.join(ROOT, 'design')).filter((x) => /^\d{2}_/.test(x)));
   for (const f of files) if (!idx.has(f)) { bad(`索引缺：design/${f}`); m = 1; }

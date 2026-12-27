@@ -1,0 +1,4 @@
+{
+  "combat": { "hp": 100, "damage": 24, "intervalMs": 200, "magazine": 4, "extraReloadMs": 1200, "targetMs": 1000 },
+  "economy": { "opening": 20, "income": 25, "expense": 10, "price": 100, "targetRuns": 5 }
+}

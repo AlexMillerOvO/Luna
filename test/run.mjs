@@ -620,8 +620,8 @@ test('plan 带上该模块的设计篇目', () => {
   eq(run(['add', 'module', 'level', '--group', 'D2', '--signature', 'createLevel(ctx) → {}'], dir).status, 0, 'add');
   const r = run(['plan', 'level'], dir);
   eq(r.status, 0, '退出码');
-  has(r.stdout, '先读：agents-luna/design/04_level-props.md');
-  has(r.stdout, '最多两篇');
+  has(r.stdout, 'luna wiki search --tag level-props');
+  has(r.stdout, '出处 agents-luna/design/04_level-props.md');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

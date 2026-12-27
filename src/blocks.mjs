@@ -4,11 +4,15 @@
 //   { type: 'raw',    lines: [...] }                     散文，原样存原样出
 //   { type: 'table',  kind, head: [..], rows: [..] }     表格，head 原样、rows 存单元格
 //   { type: 'module', title, lines: [...] }              §4 的 ### 小节
+//   { type: 'interface', name, version, producer, consumers, schema } 数据交接契约
 //
 // 设计原则：**能原样保留的就不解析**。解析只用来查询（事件名/发送方/消费方），
 // 渲染只用原始字符串，所以 round-trip 是逐字节相等的。
 
+import { checkInterface } from './schema.mjs';
+
 export const SCHEMA_VERSION = 2;
+const INTERFACE_START = '```luna-interface';
 
 // v2 起 status 存枚举，渲染回 emoji，md 外观不变。
 export const EMOJI_TO_ENUM = { '✅': 'ok', '⚠️': 'one-way', '🔧': 'pending' };
@@ -53,12 +57,23 @@ export function parse(md) {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
 
+    if (l === INTERFACE_START) {
+      flushRaw();
+      const end = lines.indexOf('```', i + 1);
+      if (end < 0) throw new Error(`第 ${i + 1} 行的 luna-interface 未闭合`);
+      const spec = JSON.parse(lines.slice(i + 1, end).join('\n'));
+      checkInterface(spec);
+      blocks.push(spec);
+      i = end;
+      continue;
+    }
+
     if (isH3(l) && inModules(lines, i)) {
       flushRaw();
       const title = l.replace(/^###\s+/, '').trim();
       const body = [];
       let j = i + 1;
-      while (j < lines.length && !isH3(lines[j]) && !isH2(lines[j])) body.push(lines[j++]);
+      while (j < lines.length && !isH3(lines[j]) && !isH2(lines[j]) && lines[j] !== INTERFACE_START) body.push(lines[j++]);
       blocks.push({ type: 'module', title, lines: body });
       i = j - 1;
       continue;
@@ -105,6 +120,7 @@ export function render(model) {
   const out = [];
   for (const b of model.blocks) {
     if (b.type === 'raw') out.push(...b.lines);
+    else if (b.type === 'interface') out.push(INTERFACE_START, JSON.stringify(b, null, 2), '```');
     else if (b.type === 'module') {
       out.push(`### ${b.title}`);
       out.push(...b.lines);
@@ -152,11 +168,21 @@ export function validate(model) {
 
   const eventNames = new Set();
   const moduleNames = new Set();
+  const interfaces = new Set();
   const KINDS = new Set(['ctx', 'url', 'events', 'stubs', 'table']);
 
   model.blocks.forEach((b, i) => {
     const at = `块 ${i}`;
     if (!b || typeof b !== 'object') { errs.push(`${at} 不是对象`); return; }
+    if (b.type === 'interface') {
+      try {
+        checkInterface(b);
+        const key = b.name.toLowerCase();
+        if (interfaces.has(key)) errs.push(`${at} 接口重名：${b.name}`);
+        interfaces.add(key);
+      } catch (e) { errs.push(`${at} ${e.message}`); }
+      return;
+    }
     if (b.type === 'raw') {
       if (!Array.isArray(b.lines)) errs.push(`${at} raw.lines 不是数组`);
       return;

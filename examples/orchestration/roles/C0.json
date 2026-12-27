@@ -1,0 +1,5 @@
+{
+  "role": "C0",
+  "description": "维护接口和角色清单，核对闸门报告。",
+  "scope": ["docs/", "roles/", ".gitignore", ".claude/"]
+}

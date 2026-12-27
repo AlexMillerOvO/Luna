@@ -40,3 +40,13 @@ export function migrate(model, target = SCHEMA_VERSION) {
 }
 
 export { SCHEMA_VERSION };
+
+// 仅升级接口定义。各角色需要明确确认新版本，不能自动把旧消费者标为兼容。
+export function migrateInterface(model, name, schema) {
+  const next = JSON.parse(JSON.stringify(model));
+  const spec = next.blocks?.find(b => b.type === 'interface' && b.name === name);
+  if (!spec) throw new Error('找不到接口 ' + name);
+  spec.version += 1;
+  spec.schema = schema;
+  return next;
+}

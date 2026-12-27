@@ -1,0 +1,13 @@
+{
+  "role": "D5",
+  "description": "根据玩家状态显示暂停提示。",
+  "scope": ["src/hud/"],
+  "knowledge_tags": ["hud", "pause"],
+  "consumes": [{"interface":"player-state","version":1}],
+  "probes": [{
+    "id": "pause-visible",
+    "run": ["node", "src/hud/verify.mjs"],
+    "assert": {"path":"visible","equals":true},
+    "counterexample": ["node", "src/hud/verify.mjs", "--resume"]
+  }]
+}

@@ -1,0 +1,66 @@
+[
+  {
+    "rev": 1,
+    "previous": null,
+    "by": "luna-bootstrap",
+    "reason": "第三轮迁移，按现有示例建立初始基线",
+    "at": "2026-12-24T08:57:45.283Z",
+    "required": [
+      {
+        "role": "D4",
+        "probe": {
+          "id": "lock-loss-pauses",
+          "run": [
+            "node",
+            "src/input/verify.mjs"
+          ],
+          "pass": {
+            "exit": 0
+          },
+          "assert": {
+            "path": "state",
+            "equals": "paused"
+          },
+          "counterexample": [
+            "node",
+            "src/input/verify.mjs",
+            "--keep-lock"
+          ]
+        },
+        "scripts": [
+          [
+            "src/input/verify.mjs",
+            "33fc58930b9d49d717449e46fc781dc6dcba2f866c75e6e5738c037a065db933"
+          ]
+        ]
+      },
+      {
+        "role": "D5",
+        "probe": {
+          "id": "pause-visible",
+          "run": [
+            "node",
+            "src/hud/verify.mjs"
+          ],
+          "assert": {
+            "path": "visible",
+            "equals": true
+          },
+          "counterexample": [
+            "node",
+            "src/hud/verify.mjs",
+            "--resume"
+          ]
+        },
+        "scripts": [
+          [
+            "src/hud/verify.mjs",
+            "b8d1834ecdeaa8885290f10d3303260e571c6197efdb9683f5039db7709196d0"
+          ]
+        ]
+      }
+    ],
+    "releaseProfileDigest": "2ba3d560e8d2b712e6192cc38f066ea109f19d8573f8fb5bf7195d943597c0f0",
+    "digest": "f41193dae2da790d5737d5bdf952a2a454d776c4b22f7340ebc3342469c40525"
+  }
+]

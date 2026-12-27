@@ -1,0 +1,3 @@
+{
+  "draw": { "drawMode": "random", "requirement": "any_of", "redrawAllowed": false, "deck": 30, "usable": 6, "hand": 5 }
+}

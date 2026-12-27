@@ -1,11 +1,12 @@
 {
   "name": "luna-cli",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "AI agent 协作标准：契约、闸门、查询与派活工具",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "luna": "bin/luna.mjs"
+    "luna": "bin/luna.mjs",
+    "luna-mcp": "bin/luna-mcp.mjs"
   },
   "files": [
     "bin",
@@ -18,10 +19,17 @@
     "AGENTS.md",
     "README.md",
     "LICENSE",
-    "CLI.md"
+    "CLI.md",
+    "MCP.md",
+    "WIKI.md",
+    "TUTORIAL.md",
+    "test",
+    "!examples/**/.luna/**",
+    "!examples/**/.team/**"
   ],
   "scripts": {
-    "test": "node test/run.mjs"
+    "test": "node test/run.mjs && node test/planning.mjs && node test/bus.mjs && node test/gates.mjs && node test/mcp.mjs && node test/wiki-store.mjs && node test/wiki-query.mjs && node test/wiki-flow.mjs && node test/team.mjs && node test/roundtrip.mjs && node test/genres.mjs && node test/audit-fixes.mjs",
+    "mcp": "node bin/luna-mcp.mjs"
   },
   "engines": {
     "node": ">=16"

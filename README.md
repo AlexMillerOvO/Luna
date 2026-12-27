@@ -1,119 +1,112 @@
-# agents-luna
+# Luna
 
-[![ci](https://github.com/AlexMillerOvO/Luna-CLI/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexMillerOvO/Luna-CLI/actions/workflows/ci.yml)
+Luna 是一个用于游戏早期验证的 HTML 原型工具。它把一个待验证的玩法假设快速落成可在浏览器中直接打开的单文件 HTML 原型，并用可执行的检查确认原型符合事先写下的判据。
 
-**让多个 AI agent 在一个游戏项目里并行干活，并且干完了能被证明。**
+原型的页面、渲染方式和构建链由项目自己决定。Luna 不提供游戏引擎或页面模板；它提供设计依据、接口契约、角色分工、任务状态和验收流程。
 
-不是提示词合集，是一套可执行的制度：谁写哪块、怎么派活、什么算做完、怎么证明它没坏。规则落在 `AGENTS.md`，契约落在 `docs/contracts.json`，两者都能被工具检查。
+## 适用范围
 
-> 只想读一份？[handbook.md](orchestration/handbook.md)，约 300 行，可以独立读完再决定要不要用。
-> 想直接动手？[TUTORIAL.md](TUTORIAL.md)，10 分钟从空目录到第一个模块通过闸门。
+适合：
 
----
+- 需要尽快验证核心循环、操作反馈、数值关系或界面信息；
+- 一次只回答少数几个问题，原型允许丢弃；
+- 希望每轮改动都有固定的入口、断言和退出码，能够复跑和对比。
 
-## 适合谁，不适合谁
+不适合：
 
-| 你现在的状态 | 适不适合 |
-| --- | --- |
-| 一个人带两三个 agent 做一个项目，经常“说做完了其实没做” | 适合 |
-| 团队要并行开发，但接口总在集成时才撞车 | 适合 |
-| 只想让 AI 补全几行代码 | 不适合，直接开编辑器更快 |
-| 项目还没有任何验收命令 | 先别用，先把 `verify` 建起来 |
+- 直接作为上线产品；
+- 依赖长期内容、在线服务或大量美术资产的工程；
+- 没有可执行验收手段、只能靠主观描述的验证。
 
----
+## 技术架构
 
-## 三条路径
-
-| 你手上有什么 | 走这条 |
-| --- | --- |
-| 一个空目录，要从零开始 | 第 1 节，五步跑通 |
-| 已有代码，只是没规矩 | `luna init` 会把规则和 `docs/` 骨架并入，不覆盖你已有的文件 |
-| 已经有 `AGENTS.md` / `CLAUDE.md` | `luna init` 会把原文并进新文件的 §10 自定义区，原文件备份 `.bak` |
-
----
-
-## 五步跑通
-
-前置：Node ≥16。git 可选，只影响提交前闸门。
-
-```bash
-# 0. 看环境，缺什么它会告诉你怎么装
-node agents-luna/bin/luna.mjs doctor
-
-# 1. 初始化：AGENTS.md + docs 骨架 + contracts.json + 五个 agent 入口
-node agents-luna/bin/luna.mjs init my-game --git
-
-# 2. 跑一次闸门，应该是 PASS
-cd my-game && node ../agents-luna/bin/luna.mjs check
-
-# 3. 改 AGENTS.md 的三处：目录边界、目录所有权、命令入口
-#    其余照抄，删掉 §3/§6/§7 它就失效了
-
-# 4. 第一次提交（先过闸门再提交，Windows 也不需要钩子）
-node ../agents-luna/bin/luna.mjs commit --all -m "init"
-```
-
-每步的验证信号：`doctor` 显示“环境可用”；`check` 显示 PASS；`commit` 有提交哈希。没有信号就是没成。
-
----
-
-## 目录地图
+Luna 是 Node.js 项目，运行时只用内置模块，全部状态写在项目目录内。CLI 与 MCP 是同一组操作的两种入口。
 
 ```
-agents-luna/
-├── AGENTS.md            # 唯一规则入口（宿主自动加载）
-├── CLI.md               # 每个命令的边界、参数、退出码
-├── bin/luna.mjs         # CLI 本体（18 个命令）
-├── src/blocks.mjs       # 契约 md ↔ json，往返逐字节一致
-├── src/migrations.mjs   # schema 版本迁移链
-├── tools/               # 自检、契约审计
-├── orchestration/       # 11 篇：怎么协作
-│   ├── handbook.md      #   单文件精华版
-│   └── 00–09            #   分章细节
-└── design/              # 15 篇：游戏怎么做（索引 + 单篇）
+设计假设 → wiki / simulation（依据与试算）
+              ↓
+roles/*.json + docs/contracts.json（边界与接口）
+              ↓
+luna plan → agent 实现 → 构建 HTML → dist/index.html
+              ↓
+     probe（正例 / 反例）→ luna check → quality / releaseReady
+              ↓
+.luna/bus + .team/tasks.jsonl（产物版本、任务与验收记录）
 ```
 
-读法：**先索引后单篇**。`design/index.md` 是“我要做什么 → 读哪篇”的表，读完那一篇就停。
+- **入口**：`bin/luna.mjs` 是 CLI，`bin/luna-mcp.mjs` 是 stdio MCP 服务。两者共用 `src/core/operations.mjs`；普通会话提供 21 个工具，`--role` 只暴露该角色的工具子集，`--single-agent` 增加串行排期工具。
+- **契约**：`docs/contracts.json` 是接口的唯一来源，`docs/CONTRACTS.md` 由它生成。接口包含名字、版本、生产方、消费方和 JSON Schema 子集；事件表、模块表和越界依赖由 `luna check` 审计。
+- **角色与调度**：`roles/<role>.json` 声明写入范围、只读范围、设计切片、产出接口和行为探针。Luna 据此计算依赖批次，`luna_plan` 生成预算内的角色包，`luna_task_*` 维护认领、复核和完成状态。
+- **产物与状态**：`.luna/bus/<接口>/<rev>.json` 保存只追加的产物版本；`.team/tasks.jsonl` 是任务状态的追加式日志，带链式摘要。提交、认领和复核使用版本检查与文件锁。
+- **验收**：`src/gates.mjs` 运行角色声明的探针。每条探针有 `run` 与 `counterexample` 两条命令，校验退出码、JSON 断言和结果差异；`browser:true` 的探针还要提交源码与构建 HTML 的 SHA-256 摘要。`luna check` 汇总为文档/契约、行为、设计、数值、体验、回归六个质量维度。
+- **设计与数值**：`design/` 有 28 章、192 个可引用切片，经 `luna_design_brief` / `luna_knowledge_*` 检索。`simulation/` 提供战斗、经济、抽牌、覆盖、成长和路径的试算模型；项目可用 `docs/design-model.json` 定义模型，并运行 `luna_experiment` 记录实验。
+- **知识库**：已审核的设计页、来源和版本存放在独立知识库中，路径可用 `--wiki-root` 指定；候选经人工审核后发布，其他项目按 id + rev 引用。
 
----
+HTML 原型的构建与验收由项目侧完成。脚手架文档给出的约定是：用 Vite 把 JS、CSS 和依赖内联为 `dist/index.html`，再交付 `build/<game>.html`；`tools/verify.mjs` 用无头浏览器打开该文件，等待 `window.__ready`，读取约定的全局状态并以退出码给出结论。见 [`orchestration/07_scaffold.md`](orchestration/07_scaffold.md)。Luna 不内嵌浏览器或打包器；它校验探针的结果与凭据。
 
-## 两个概念，决定它和普通提示词的区别
+## 使用方式
 
-**契约**：模块之间怎么说话，写在 `docs/contracts.json`。`CONTRACTS.md` 由它生成，不手改。改了 json 不重新生成，`check` 会红——文档撒谎这件事被工具接住了。
+前置：Node ≥16。git 可选，影响提交前闸门与写入范围审计。下文的 `luna` 指 `node <Luna 安装目录>/bin/luna.mjs`，`luna-mcp` 指同目录下的 `bin/luna-mcp.mjs`。
 
-**闸门**：什么算做完，必须是命令加退出码。`luna check` 在本地、`luna commit` 在提交前、CI 在推送后，三层拦同一件事。
+### 启动 MCP
 
----
+```sh
+luna-mcp --root /项目绝对路径
+```
 
-## 常用命令
+客户端以 stdio 启动该命令。默认不执行项目探针；确认项目脚本可信后，追加 `--allow-probes` 并重启服务。只有单个模型时可追加 `--single-agent --actor solo`。配置与工具列表见 [MCP.md](MCP.md)。
 
-```bash
+### 一次最小迭代
+
+1. 初始化项目：
+
+   ```sh
+   luna doctor
+   luna init my-game --git
+   cd my-game
+   luna check
+   ```
+
+2. 写出待验证的问题和判据。设计问题可先用 `luna wiki brief "..."` 或 `luna_design_brief` 查依据和测算；结论要能被一条命令检查，写进 `docs/` 与 `roles/*.json` 的探针。
+3. 在 `roles/`、`docs/contracts.json` 和探针声明中确定模块边界、接口与验收条件。最小可运行样例见 [examples/orchestration](examples/orchestration)。
+4. 用 `luna run --plan` 查看批次，用 `luna plan <角色>` 取得角色输入与提交格式。代理按角色包实现，通过 `luna_submit` 提交产物；需要任务板时用 `luna_task_create`、`luna_task_update`。
+5. 构建 HTML 原型，运行项目的验证脚本，再运行：
+
+   ```sh
+   luna check
+   ```
+
+   结果中的 `playable`、`projectPlayable` 与 `releaseReady` 分别表示全局可玩、按角色范围检查和可交付；阻断原因在 `releaseBlockers`。
+6. 需要发布前检查时，使用 `luna release-check --baseline <rev>:<摘要>` 对比已审批的 `docs/acceptance.json` 基线。
+
+### 常用命令
+
+```sh
 luna doctor                 # 环境自检
-luna check [--json]         # 跑闸门
-luna status [--check]       # 模块状态；--check 报过时欠账
-luna find <词> [--all]      # 检索文档
-luna get event:<名>         # 单条事件契约
-luna plan <模块>            # 生成 8 段派活包骨架
-luna add event <名> ...     # 往契约里加条目，自动重新生成 md
-luna set event <名> --status ok  # 改现有条目，保持缩进
-luna resolve <契约>         # 合并契约冲突
-luna team <命令>            # 共享任务板（无原生团队能力时用）
-luna log add "<决策>"       # 记一条决策，自动编号
+luna init <目录> [--git]    # 规则与 docs 骨架
+luna check [--json]         # 文档、契约、产物、探针与范围检查
+luna run --plan             # 角色、依赖批次与就绪状态
+luna plan <角色>            # 生成角色上下文包
+luna submit <角色> <接口> <文件> --rev N
+luna team <命令>            # 共享任务板
+luna wiki brief "<问题>"    # 设计依据与试算
 luna commit --all -m "..."  # 先过闸门再提交
 ```
 
-完整参数与边界见 [CLI.md](CLI.md)。
+完整参数与退出码见 [CLI.md](CLI.md)；设计知识的使用见 [WIKI.md](WIKI.md)。
 
----
+## 文档
 
-## 版本
+- [TUTORIAL.md](TUTORIAL.md)：从空目录到第一个模块通过闸门的十分钟流程。
+- [MCP.md](MCP.md)：MCP 工具、角色范围、单模型模式与实验。
+- [CLI.md](CLI.md)：命令、参数与边界。
+- [WIKI.md](WIKI.md)：设计知识库、来源审核与复盘。
+- [orchestration/handbook.md](orchestration/handbook.md)：协作规则的单文件版本。
+- [design/index.md](design/index.md)：设计章节与品类索引。
+- [orchestration/07_scaffold.md](orchestration/07_scaffold.md)：HTML 原型脚手架与单文件构建。
 
-`主.次.修`：结构大改 / 功能更新 / 修 bug。当前 `v0.2.3`。
+## 版本与许可
 
-**版本号由发布者指定**。1.0 之前属前期开发，提交不自动递增 `package.json` 的 `version`，也不自动打 tag——等发布者给号。
-
-契约 schema 有独立版本号（`contracts.json` 的 `version`），升级用 `luna migrate`，会先备份。规则见 `orchestration/03_contracts.md`。
-
-## 许可
+当前版本 `v0.3.0`。`npm test` 覆盖 104 个检查。版本号由发布者指定；契约 schema 有独立版本号，升级用 `luna migrate`。
 
 MIT。

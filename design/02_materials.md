@@ -2,10 +2,12 @@
 
 > **何时读我**：要新增材质、调整金属度/粗糙度，或者"金属和布料看着一样"时。
 
+<!-- slice: overview -->
 ## 定位
 
 材质 = 一张定义表 + 一个构建器。表里写"用哪套贴图、什么颜色、多粗糙多金属"，构建器负责把贴图绑到标准 PBR 材质上，再按需注入少量自定义片段。
 
+<!-- slice: pipeline -->
 ## 流水线
 
 ```
@@ -16,6 +18,7 @@
   → 缓存（按材质名）→ 交给几何（03）
 ```
 
+<!-- slice: implementation -->
 ## 关键实现
 
 ### 1. 一张 ORM 供三个槽位
@@ -80,6 +83,7 @@ mat.customProgramCacheKey = () => 'dl|' + name;   // 必须给，否则不同材
 - 只有"结构不同"（有/无三平面）才用 define；
 - 启动时统计 `renderer.info.programs.length`，突增就是变体失控。
 
+<!-- slice: pitfalls -->
 ## 常见坑
 
 | 现象 | 原因 | 修法 |
@@ -89,6 +93,7 @@ mat.customProgramCacheKey = () => 'dl|' + name;   // 必须给，否则不同材
 | 改了材质没生效 | 程序缓存键没变 | 给 `customProgramCacheKey` 加上区分字段 |
 | 启动变慢 | 变体暴涨 | 数 `programs.length`，合并 define 组合 |
 
+<!-- slice: acceptance -->
 ## 验收判据
 
 1. 材质球阵列截图：金属有锐利高光带，布料是均匀漫反射，两者一眼能分。

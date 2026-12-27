@@ -1,0 +1,16 @@
+{
+  "role": "D4",
+  "description": "指针锁从有到无时暂停游戏，交付玩家状态。",
+  "scope": ["src/input/"],
+  "readonly": ["docs/CONTRACTS.md"],
+  "slices": ["design/12_subsystems#input-pause"],
+  "produces": [{"interface":"player-state","version":1}],
+  "budget": {"context_tokens":6000},
+  "probes": [{
+    "id": "lock-loss-pauses",
+    "run": ["node", "src/input/verify.mjs"],
+    "pass": {"exit":0},
+    "assert": {"path":"state","equals":"paused"},
+    "counterexample": ["node", "src/input/verify.mjs", "--keep-lock"]
+  }]
+}
