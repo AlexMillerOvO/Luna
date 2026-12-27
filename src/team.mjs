@@ -14,6 +14,7 @@ import { proof, artifactHash } from './evidence.mjs';
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { safePath } from './core/paths.mjs';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { basis } from './basis.mjs';
@@ -514,6 +515,6 @@ try {
 }
 
 // 直接运行本文件时执行 CLI；被 import 时只暴露 main
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   main(process.argv.slice(2));
 }
