@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // test.mjs —— team.mjs 的用例（零依赖，node test.mjs 直接跑）
-import { spawnSync, spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const TEAM = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "src", "team.mjs");
+const TEAM = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "team.mjs");
 let dir = '';
 let pass = 0;
 let fail = 0;
@@ -68,14 +69,17 @@ test('依赖完成后变 ready', () => {
 test('并发认领同一个任务，只有一个成功', () => {
   fresh();
   run(['create', 'A', '--by', 'lead']);
-  // 用 shell 真并发起两个进程，收集各自退出码
-  const sh = `(${process.execPath} ${TEAM} claim task-1 --by d1 --rev 1 >/dev/null 2>&1; echo "A:$?") &
-(${process.execPath} ${TEAM} claim task-1 --by d2 --rev 1 >/dev/null 2>&1; echo "B:$?") &
-wait`;
-  const r = spawnSync('sh', ['-c', sh], {
+  // 用 node -e 脚本并发起两个子进程；不用 sh，Windows 也能跑。
+  const race = [
+    "import { spawn } from 'node:child_process';",
+    `const children = ['d1', 'd2'].map(by => spawn(process.execPath, [${JSON.stringify(TEAM)}, 'claim', 'task-1', '--by', by, '--rev', '1'], { stdio: 'ignore' }));`,
+    'let n = 0;',
+    "for (const c of children) c.on('close', code => { console.log(code); if (++n === children.length) process.exit(0); });",
+  ].join('\n');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', race], {
     cwd: dir, encoding: 'utf8', env: { ...process.env, TEAM_DIR: path.join(dir, '.team') },
   });
-  const codes = (r.stdout.match(/[AB]:\d/g) || []).map((x) => Number(x.slice(2)));
+  const codes = r.stdout.split(/\r?\n/).filter(Boolean).map(Number);
   if (codes.length !== 2) throw new Error('没拿到两个退出码：' + r.stdout + r.stderr);
   const wins = codes.filter((c) => c === 0).length;
   if (wins !== 1) throw new Error(`应有 1 个成功，实际 ${wins}（${codes.join(',')}）`);

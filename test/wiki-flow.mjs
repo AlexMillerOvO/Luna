@@ -63,7 +63,7 @@ async function connect(root, allow = false) {
 
 try {
   fs.cpSync(path.join(home, 'examples/orchestration'), first, {
-    recursive: true, filter: f => !['.luna', '.team', '.claude'].includes(path.basename(f)),
+    recursive: true, filter: f => !['.luna', '.team', '.claude', '.DS_Store'].includes(path.basename(f)),
   });
   assert.equal(spawnSync('git', ['init', '-q'], { cwd: first }).status, 0);
   const roleFile = path.join(next, 'roles/HUD.json');

@@ -44,7 +44,7 @@ function session(requests, allow = false) {
 
 try {
   fs.cpSync(file('examples/orchestration'), cwd, {
-    recursive: true, filter: src => !['.team', '.luna', '.claude'].includes(path.basename(src)),
+    recursive: true, filter: src => !['.team', '.luna', '.claude', '.DS_Store'].includes(path.basename(src)),
   });
   assert.equal(spawnSync('git', ['init', '-q'], { cwd }).status, 0);
   const role = 'D4', consumer = { role: 'D5' };

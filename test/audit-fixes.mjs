@@ -136,7 +136,7 @@ ok('--scopes 名路径归一化，--rev 缺值被拒');
 
 // P0-2 必引知识：认领后 submit 不传 knowledge 必须被拒
 const proj = fresh('luna-fix-knowledge-');
-fs.cpSync(EXAMPLE, proj, { recursive: true });
+fs.cpSync(EXAMPLE, proj, { recursive: true, filter: src => path.basename(src) !== '.DS_Store' });
 const roleFile = path.join(proj, 'roles', 'D4.json');
 const role = JSON.parse(fs.readFileSync(roleFile, 'utf8'));
 role.knowledge = ['design/12_subsystems#input-pause'];
@@ -159,7 +159,7 @@ ok('认领后的必引知识不能省略');
 
 // P1-1 playable=false 时 releaseBlockers 必须给出原因
 const plain = fresh('luna-fix-blockers-');
-fs.cpSync(EXAMPLE, plain, { recursive: true });
+fs.cpSync(EXAMPLE, plain, { recursive: true, filter: src => path.basename(src) !== '.DS_Store' });
 write(plain, 'data.json', { hp: 100, state: 'paused' });
 assert.equal(cli(['submit', 'D4', 'player-state', 'data.json', '--rev', '0'], plain).status, 0);
 fs.rmSync(path.join(plain, 'data.json'));
