@@ -1,5 +1,6 @@
 // 查询始终读取已批准的当前版本；设计切片只从安装包的编号章节建立目录。
 import fs from 'node:fs';
+import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { candidates, catalog, catalogCounts, normalize, clearIndex, indexInfo } from './index.mjs';
 import { fileURLToPath } from 'node:url';
@@ -23,15 +24,27 @@ export function rebuild(kb) {
   return { design: indexInfo(builtin), approved: indexInfo(catalog(kb)) };
 }
 
+function referenceFiles(dir, rel, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const name of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+    const abs = path.join(dir, name.name);
+    const next = rel + '/' + name.name;
+    if (fs.lstatSync(abs).isSymbolicLink()) throw new Error('参考层不能使用符号链接 ' + next);
+    if (name.isDirectory()) referenceFiles(abs, next, out);
+    else if (name.isFile() && name.name.endsWith('.md')) out.push({ abs, rel: next });
+  }
+  return out;
+}
+
 function parseDesign() {
   const result = [];
   const files = fs.readdirSync(safePath(standard, 'design')).sort();
   for (const file of files) {
     const match = /^(\d\d_([\w-]+))\.md$/.exec(file);
     if (!match) continue;
-    const path = safePath(standard, 'design/' + file);
-    if (!fs.statSync(path).isFile()) throw new Error('异常设计文件 ' + file);
-    const text = fs.readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
+    const abs = safePath(standard, 'design/' + file);
+    if (!fs.statSync(abs).isFile()) throw new Error('异常设计文件 ' + file);
+    const text = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
     const chapter = text.split('\n', 1)[0].replace(/^#\s*\d+\s*·\s*/, '');
     const marks = [...text.matchAll(/^[ \t]*<!--[ \t]*slice:[ \t]*([\w-]+)[ \t]*-->[ \t]*$/gm)];
     const seen = new Set();
@@ -47,6 +60,37 @@ function parseDesign() {
         id, kind: 'design', rev: 1 + history.filter(p => p.id === id).length, digest: createHash('sha256').update(body).digest('hex'), title: chapter + ' · ' + heading,
         body, tags: [...new Set([match[2], key, ...keys, ...(genreNames.get(match[2]) || [])])],
         links: [], source: 'design/' + file + '#' + key,
+      });
+    });
+  }
+  for (const { abs, rel } of referenceFiles(safePath(standard, 'design/reference'), 'design/reference')) {
+    const parts = rel.split('/');
+    if (parts.length !== 4) throw new Error('参考页应为 design/reference/<主题>/<页面>.md：' + rel);
+    const topic = parts[2];
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(topic) || !/^[a-z0-9][a-z0-9-]*$/.test(path.basename(rel, '.md'))) {
+      throw new Error('参考页路径只使用小写英文、数字和连字符：' + rel);
+    }
+    const text = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n');
+    const heading = text.split('\n').find(line => /^#\s+/.test(line))?.replace(/^#\s+/, '').trim();
+    if (!heading) throw new Error('参考页缺少一级标题：' + rel);
+    const meta = /^\*\*领域\*\*[^\S\n]+(.+)$/m.exec(text)?.[1].trim().toLowerCase().split(/\s+/).filter(Boolean) || [];
+    const fileKeys = /^\*\*关键词\*\*[^\S\n]+(.+)$/m.exec(text)?.[1].toLowerCase().split(/\s+/).filter(Boolean) || [];
+    const marks = [...text.matchAll(/^[ \t]*<!--[ \t]*slice:[ \t]*([\w-]+)[ \t]*-->[ \t]*$/gm)];
+    const seen = new Set();
+    marks.forEach((mark, i) => {
+      const key = mark[1];
+      const id = 'design/reference/' + topic + '/' + path.basename(rel, '.md') + '#' + key;
+      const body = text.slice(mark.index + mark[0].length, marks[i + 1]?.index).trim();
+      if (seen.has(key) || !body) throw new Error('参考页切片重复或为空 ' + id);
+      seen.add(key);
+      const sliceHeading = body.split('\n', 1)[0].replace(/^#+\s*/, '');
+      const keys = body.match(/^\*\*关键词\*\*[^\S\n]+(.+)$/m)?.[1].toLowerCase().split(/\s+/).filter(Boolean) || [];
+      result.push({
+        id, kind: 'design', rev: 1 + history.filter(p => p.id === id).length,
+        digest: createHash('sha256').update(body).digest('hex'),
+        title: heading + ' · ' + sliceHeading,
+        body, tags: [...new Set(['reference', topic, key, ...meta, ...fileKeys, ...keys, ...(genreNames.get(topic) || [])])],
+        links: [], source: rel + '#' + key,
       });
     });
   }
@@ -83,9 +127,12 @@ export function search(kb, { query = '', tag, kind, domain, genre, mechanic, det
     if (tag !== undefined && !tags.includes(normalize(tag))) continue;
     const builtin = page.kind === 'design';
     const specialized = mechanic && page.tags[0] === 'patterns' && applicableGenres[mechanic]?.includes(category);
-    if (category && !specialized && !(builtin ? page.tags[0] === category :
+    if (category && !specialized && !(builtin ? (page.tags[0] === 'reference'
+        ? [category, ...(genreNames.get(category) || [])].some(alias => tags.includes(normalize(alias)))
+        : page.tags[0] === category) :
         [category, ...genreNames.get(category)].some(alias => tags.includes(alias)))) continue;
-    if (domain && !(builtin ? (genreNames.has(tags[0]) || tags[0] === 'patterns' ? tags[2] : tags[0]) === domain : tags.includes(domain))) continue;
+    if (domain && !(builtin ? (page.tags[0] === 'reference' ? tags.includes(domain) :
+        (genreNames.has(tags[0]) || tags[0] === 'patterns' ? tags[2] : tags[0]) === domain) : tags.includes(domain))) continue;
     const pinned = role?.ids.has(page.id);
     if (role && !pinned && !tags.some(t => role.tags.has(t))) continue;
     const title = normalize(page.title);

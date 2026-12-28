@@ -14,6 +14,7 @@
 
 例如，在 `roles/D4.json` 里配置 `"slices": ["design/12_subsystems#input-pause", "design/11_ai#pathing-budget"]`，D4 就会收到失锁验收示例和寻路预算。文件名可带 `.md`。项目内的同名文档优先，文件不存在时才读取 Luna 自带的编号章节。缺失、重复或内容为空的锚点会阻止派工。
 
+<a id="design-index"></a>
 ## 这个模块管什么
 
 游戏内容与技术的设计方法：资产怎么造、技术怎么实现、哪里会翻车。
@@ -81,6 +82,74 @@
 | 天气（雨 + 闪电 + 湿滑） | 09 + 08 |
 | 命中反馈（特效 + 音效） | 07 + 08 |
 
+## 参考层：从速查到做法
+
+速查切片回答「先试哪个方向」，参考层回答「具体怎么做、怎么验」。参考页在 `design/reference/<主题>/<页面>.md`，同样以 `<!-- slice -->` 锚点被 `luna_knowledge_search` / `luna_knowledge_get` 检索和引用。每页固定七段：何时读我、输入与前置条件、步骤、最小可运行例子、常见失败、验收、来源；可运行样例在 `examples/reference/`。原有 192 个速查切片保持不变，参考层不替代它们。
+
+<a id="reference-runtime"></a>
+### HTML 原型运行时
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [单文件 HTML 构建](reference/html-runtime/single-file-build.md) | 要把 JS/CSS/资源内联成一个可直接打开的 HTML；处理相对路径、跨域与产物校验 |
+| [固定步长主循环](reference/html-runtime/fixed-step-loop.md) | 帧间隔不稳定、暂停后补跑、切后台瞬移或需要可复现步进 |
+| [键盘与鼠标输入](reference/html-runtime/keyboard-mouse-input.md) | 要处理按键边沿、失焦清理、画布坐标换算与输入采样 |
+| [指针锁与失锁暂停](reference/html-runtime/pointer-lock-pause.md) | 第一人称或鼠标锁定原型的失锁、暂停与恢复 |
+| [暂停与状态机](reference/html-runtime/pause-state-machine.md) | 需要显式状态转换表、暂停冻结逻辑与恢复不补时间 |
+| [存档与读档](reference/html-runtime/save-and-load.md) | 要设计版本化存档、校验、迁移与损坏降级 |
+| [WebAudio 音效](reference/html-runtime/webaudio-sfx.md) | 音效需要用户手势解锁、预加载、复用与静音降级 |
+| [响应式画布与可读性](reference/html-runtime/responsive-canvas.md) | 要处理 DPR、缩放、横竖屏、可读字号与最小点击区 |
+| [确定性随机与种子](reference/html-runtime/deterministic-random.md) | 需要种子、重放、随机序列与固定步配合 |
+| [资源加载与就绪](reference/html-runtime/asset-loading.md) | 要处理预加载、超时、失败上抛与 `__ready` 置位时机 |
+
+<a id="reference-verification"></a>
+### 验证
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [探针契约](reference/verification/probe-contract.md) | 要写 `run` 与 `counterexample`、退出码断言与正反例 |
+| [机器可读信号](reference/verification/ready-errors-stats.md) | 要设计 `__ready`、`__errors`、`__fatal`、`__stats` 与防伪就绪 |
+| [无头浏览器探针](reference/verification/headless-browser.md) | 要用无头浏览器打开构建产物、等就绪、收集错误与截图 |
+| [截图与摘要证据](reference/verification/screenshot-evidence.md) | 要让截图可追溯到当前构建、防止旧图冒充新图 |
+| [帧时间与性能预算](reference/verification/frame-time-budget.md) | 要采样帧耗时、算 p99/worst 并设性能红线 |
+| [探针反模式](reference/verification/probe-anti-patterns.md) | 探针假通过、只判就绪、写死坐标或没有反例时 |
+
+<a id="reference-simulation"></a>
+### 策划试算
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [击杀时间 TTK](reference/simulation/ttk.md) | 要算命中数、换弹次数、TTK 边界与最小伤害 |
+| [经济可得性](reference/simulation/economy-affordability.md) | 要算净收入、首次购买时间、不可达与目标局数 |
+| [起手命中率与卡手](reference/simulation/draw-probability.md) | 要算超几何概率、均匀无放回条件与换牌改判 |
+| [塔防覆盖窗口](reference/simulation/coverage-window.md) | 要算单段覆盖的命中次数与下一次命中等待 |
+| [成长曲线](reference/simulation/growth-curve.md) | 要算线性成长、首次跨档与目标可达 |
+| [路径与关卡节奏](reference/simulation/route-budget.md) | 要把最短路转成时间预算、绕路与钥匙门验证 |
+
+<a id="reference-genres"></a>
+### 品类参考
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [RPG](reference/genres/rpg.md) | 角色扮演原型的最小切片、成长与剧情分支验证 |
+| [Roguelike](reference/genres/roguelike.md) | 种子、单局循环、死亡重开与风险回报 |
+| [SLG](reference/genres/slg.md) | 地图、扩张、资源节点与对局节奏 |
+| [模拟经营](reference/genres/management.md) | 产线、库存、订单、现金流与瓶颈 |
+| [卡牌](reference/genres/cards.md) | 起手、费用曲线、卡手、组合技与牌库构筑 |
+| [塔防](reference/genres/tower-defense.md) | 路线、覆盖、放置、升级与波次 |
+| [三消](reference/genres/match3.md) | 棋盘、交换、消除、掉落、连锁与死局 |
+
+<a id="reference-troubleshooting"></a>
+### 排障
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [探针失败定位](reference/troubleshooting/failing-probe.md) | `luna check` 红了、要区分环境、范围、输入与断言 |
+| [版本过期与输入重取](reference/troubleshooting/stale-revision.md) | rev 冲突、提交被拒、上游换版与重放 |
+| [锁与日志恢复](reference/troubleshooting/lock-and-log-recovery.md) | 任务板状态重建、锁残留、日志与产物断档 |
+| [写入范围越界与归属](reference/troubleshooting/scope-and-ownership.md) | scope 越界、`.DS_Store`、跨目录需求与任务板 |
+| [跨平台路径与换行](reference/troubleshooting/cross-platform-paths.md) | Windows 路径、`sh` 依赖、CRLF 与 CI 双平台 |
+
 ## 每篇的结构
 
 按主题选择结构。
@@ -106,3 +175,11 @@
 3. 必须带"坑"表和"验收判据"两节，否则不收。
 4. 建完在本页表格里加一行（需求 → 文件 → 行数）。
 5. 在每个二级标题前加唯一的切片锚点，名称限英文字母、数字、下划线和连字符。
+
+## 参考页的规矩
+
+1. 参考页只放在 `design/reference/<主题>/<页面>.md`，主题与文件名只使用小写英文、数字和连字符。
+2. 每页顶部写 `**主题**`、`**领域**`、`**关键词**` 三行；每个切片的标题下先给一行 `**速查**`，方便 `detail=card` 只返回速查句。
+3. 七个切片锚点按顺序写全：`when`、`inputs`、`steps`、`example`、`failures`、`acceptance`、`sources`。
+4. `example` 与 `acceptance` 必须能执行：给出真实命令或仓库里存在的样例路径；`failures` 写症状与修法，不写泛泛提醒。
+5. 新增或修改参考页后运行 `node tools/knowledge-version.mjs --lock`，并跑 `test/reference.mjs` 与 `npm test`。

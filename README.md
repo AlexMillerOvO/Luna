@@ -4,8 +4,9 @@ Luna 是一个用于游戏早期验证的 HTML 原型工具。它把一个待验
 
 原型的页面、渲染方式和构建链由项目自己决定。Luna 不提供游戏引擎或页面模板；它提供设计依据、接口契约、角色分工、任务状态和验收流程。
 
-> 不知道先读哪篇？[using-luna.md](using-luna.md) 按任务给出入口索引。
+> 不知道先读哪篇？[using-luna.md](using-luna.md) 按任务给出入口索引；DSH 用户可安装 [using-luna Skill](skills/using-luna/SKILL.md)，让 agent 自动发现这些能力。
 
+<a id="what-is-luna"></a>
 ## 适用范围
 
 适合：
@@ -41,11 +42,12 @@ luna plan → agent 实现 → 构建 HTML → dist/index.html
 - **角色与调度**：`roles/<role>.json` 声明写入范围、只读范围、设计切片、产出接口和行为探针。Luna 据此计算依赖批次，`luna_plan` 生成预算内的角色包，`luna_task_*` 维护认领、复核和完成状态。
 - **产物与状态**：`.luna/bus/<接口>/<rev>.json` 保存只追加的产物版本；`.team/tasks.jsonl` 是任务状态的追加式日志，带链式摘要。提交、认领和复核使用版本检查与文件锁。
 - **验收**：`src/gates.mjs` 运行角色声明的探针。每条探针有 `run` 与 `counterexample` 两条命令，校验退出码、JSON 断言和结果差异；`browser:true` 的探针还要提交源码与构建 HTML 的 SHA-256 摘要。`luna check` 汇总为文档/契约、行为、设计、数值、体验、回归六个质量维度。
-- **设计与数值**：`design/` 有 28 章、192 个可引用切片，经 `luna_design_brief` / `luna_knowledge_*` 检索。`simulation/` 提供战斗、经济、抽牌、覆盖、成长和路径的试算模型；项目可用 `docs/design-model.json` 定义模型，并运行 `luna_experiment` 记录实验。
+- **设计与数值**：`design/` 有 28 章、192 个可引用切片，另有 34 篇参考页（238 个切片）和 15 个可运行样例，经 `luna_design_brief` / `luna_knowledge_*` 检索；参考层从速查下钻到具体做法与验收，见 `design/index.md`。`simulation/` 提供战斗、经济、抽牌、覆盖、成长和路径的试算模型；项目可用 `docs/design-model.json` 定义模型，并运行 `luna_experiment` 记录实验。
 - **知识库**：已审核的设计页、来源和版本存放在独立知识库中，路径可用 `--wiki-root` 指定；候选经人工审核后发布，其他项目按 id + rev 引用。
 
 HTML 原型的构建与验收由项目侧完成。脚手架文档给出的约定是：用 Vite 把 JS、CSS 和依赖内联为 `dist/index.html`，再交付 `build/<game>.html`；`tools/verify.mjs` 用无头浏览器打开该文件，等待 `window.__ready`，读取约定的全局状态并以退出码给出结论。见 [`orchestration/07_scaffold.md`](orchestration/07_scaffold.md)。Luna 不内嵌浏览器或打包器；它校验探针的结果与凭据。
 
+<a id="quickstart"></a>
 ## 使用方式
 
 前置：Node ≥16。git 可选，影响提交前闸门与写入范围审计。下文的 `luna` 指 `node <Luna 安装目录>/bin/luna.mjs`，`luna-mcp` 指同目录下的 `bin/luna-mcp.mjs`。
@@ -100,6 +102,7 @@ luna commit --all -m "..."  # 先过闸门再提交
 ## 文档
 
 - [using-luna.md](using-luna.md)：按任务与现象选入口的索引（先看这个）。
+- [skills/using-luna/SKILL.md](skills/using-luna/SKILL.md)：DSH Skill 入口与 7 个子技能；`node tools/install-skills.mjs` 安装。
 - [TUTORIAL.md](TUTORIAL.md)：从空目录到第一个模块通过闸门的十分钟流程。
 - [MCP.md](MCP.md)：MCP 工具、角色范围、单模型模式与实验。
 - [CLI.md](CLI.md)：命令、参数与边界。
@@ -110,6 +113,6 @@ luna commit --all -m "..."  # 先过闸门再提交
 
 ## 版本与许可
 
-当前版本 `v0.3.1`。`npm test` 覆盖 104 个检查。版本号由发布者指定；契约 schema 有独立版本号，升级用 `luna migrate`。
+当前版本 `v0.4.0`。`npm test` 覆盖 107 个检查。版本号由发布者指定；契约 schema 有独立版本号，升级用 `luna migrate`。
 
 MIT。

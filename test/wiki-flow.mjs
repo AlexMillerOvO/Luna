@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
+import { designPages } from '../src/wiki/query.mjs';
 
 const home = fileURLToPath(new URL('../', import.meta.url));
 const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'luna wiki flow-')));
@@ -73,7 +74,7 @@ try {
   const a = await connect(first, true);
   const b = await connect(next);
   const stats = await a('knowledge_status');
-  assert.deepEqual(stats, { builtin: 192, approved: 0, pending: 0 });
+  assert.deepEqual(stats, { builtin: designPages().length, approved: 0, pending: 0 });
   const hit = (await a('knowledge_search', { query: '失锁' })).items[0];
   assert.match((await a('knowledge_get', { id: hit.id })).body, /paused/);
   assert.equal(fs.existsSync(kb), false);

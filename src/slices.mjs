@@ -16,7 +16,7 @@ export function slice(root, ref, cache=new Map()) {
   const rel = source.endsWith('.md') ? source : source + '.md';
   if (!cache.has(rel)) {
     let file = safePath(root, rel);
-    if (!fs.existsSync(file) && /^design\/\d\d_[\w-]+\.md$/.test(rel)) file = safePath(standard, rel);
+    if (!fs.existsSync(file) && /^design\/(?:\d\d_[\w-]+|reference\/[\w-]+\/[\w-]+)\.md$/.test(rel)) file = safePath(standard, rel);
     check(fs.existsSync(file) && fs.statSync(file).isFile(), `找不到普通切片文件 ${ref}`);
     const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
     const markers = [...text.matchAll(/^[ \t]*<!--[ \t]*slice:[ \t]*([\w-]+)[ \t]*-->[ \t]*$/gm)];

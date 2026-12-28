@@ -3,6 +3,7 @@
 > 面向“要查、要判、要装”的日常使用。规则本身在 `AGENTS.md`，这篇只讲命令边界。
 > 所有命令：退出码 `0` 正常、`1` 未找到或闸门未过、`2` 用法错误。输出以 `[END]` 结尾，看到即止。
 
+<a id="cli"></a>
 ## 通用约定
 
 - **根目录**：命令接受一个可选的路径参数；不传就用当前目录。`check` / `status` / `plan` / `rules` 会自动向上找 `AGENTS.md`。
@@ -85,6 +86,7 @@ luna migrate docs/contracts.json --interface <接口> --schema <新 schema 文�
 
 `roles/` 启用角色编排。CLI 的 `check` 会执行项目探针，须先确认项目可信。MCP 需启动时显式授权。完整流程见 [MCP.md](MCP.md)。知识检索、项目复盘与发布审核见 [WIKI.md](WIKI.md)。
 
+<a id="team"></a>
 ## team —— 共享任务板
 
 ```bash

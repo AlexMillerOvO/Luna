@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { getPage, getPages, lint, search, status } from '../src/wiki/query.mjs';
+import { designPages, getPage, getPages, lint, search, status } from '../src/wiki/query.mjs';
 import { propose, review } from '../src/wiki/store.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'luna-query-'));
@@ -21,7 +21,9 @@ try {
   assert.equal(search(kb).items.length, 10);
   assert.equal(search(kb, { offset: 5, limit: 1 }).items[0].id, search(kb).items[5].id);
   assert.throws(() => search(kb, { offset: -1 }), /offset/);
-  assert.equal(search(kb, { tag: 'acceptance', limit: 1 }).total, 27);
+  const acceptance = designPages().filter(p => p.tags.includes('acceptance')).length;
+  assert.ok(acceptance >= 27);
+  assert.equal(search(kb, { tag: 'acceptance', limit: 1 }).total, acceptance);
   const hit = search(kb, { query: '失锁  PAUSED', kind: 'design' }).items[0];
   assert.equal(hit.id, builtinId);
   assert.equal(hit.source, 'design/12_subsystems.md#input-pause');

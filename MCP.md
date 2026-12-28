@@ -2,6 +2,7 @@
 
 Luna 通过本地 stdio 提供工具。普通会话提供 21 个工具，单模型模式会额外提供一个串行排期工具。宿主负责启动模型和安排并发，Luna 负责计算依赖、生成角色包、保存交付记录和执行验收。CLI 与 MCP 读写同一项目。运行时只用 Node 内置模块。
 
+<a id="mcp-start"></a>
 ## 接入客户端
 
 在支持 `mcpServers` 的客户端中加入下面的配置。两处路径都用绝对路径，第一处是服务脚本，第二处是要编排的项目。没有项目时，可先指向本仓库的 `examples/orchestration`。
@@ -21,6 +22,7 @@ Luna 通过本地 stdio 提供工具。普通会话提供 21 个工具，单模�
 
 **执行权限**　默认不运行项目探针。确认项目和脚本可信后，在 `args` 末尾加 `"--allow-probes"` 并重启服务。声明了探针但未授权时，`luna_check` 返回未通过且探针标为 `skipped`。CLI 的 `luna check`、提交检查和钩子会运行项目探针。探针使用宿主进程权限，项目目录限制和 Git 审计不提供操作系统沙箱。只向可信客户端开放服务，角色名和任务署名由调用者声明。
 
+<a id="single-agent"></a>
 ## 单模型单人模式
 
 只有一个模型或一个操作者时，可以用单模型模式继续使用角色编排。它把原本可并行的角色按依赖批次串行处理，同一个模型可以先后承担 D4、D5、C0 等角色，但每次仍须遵守对应角色的写入范围、输入版本和交付 schema。
@@ -47,6 +49,7 @@ node /path/to/agents-luna/bin/luna.mjs solo /path/to/project --actor solo
 
 在 args 末尾加 `"--role","P2"` 可为数值助手提供 6 个工具。检索默认使用角色范围，按 ID 读取仍可查看已批准的其他条目。P0 至 P6 提供知识检索、简报、影响试算和实验。Q1 至 Q4 提供验收工具，Q3 也可试算。项目有同名角色清单时优先使用该清单，工作工具包括计划、收件箱、交付、产物读取和本人任务操作，复核交给独立会话。客户端只能调用本会话列出的工具。角色参数控制工具范围，身份验证仍由宿主负责。省略该选项可使用完整工具集。
 
+<a id="planning-review"></a>
 ## 开工前先做策划评审
 
 在任意现有目录启动服务即可。调用 `luna_design_brief`，例如传入 `{"goal":"新手在关卡岔路迷路，是否需要增加箭头？","focus":["level","psychology"]}`。先比较建议与备选方案，记录观察到什么就应当改变方案。确定采用的条目可以通过角色 `knowledge` 字段引用。
@@ -81,6 +84,7 @@ luna check --json
 
 第一批为 C0 和 D4，第二批为 D5。D4 检验失锁进入暂停、持锁继续游戏。D5 从产物读取玩家状态，检验暂停提示在恢复游戏后消失。示例注入锁状态，不依赖浏览器。若把交付的 `state` 改为 `playing` 再用 `--rev 1` 提交，数据结构仍合法，D5 行为检查会失败。用最新 rev 重新提交 `paused` 即可恢复。
 
+<a id="mcp-tools"></a>
 ## 工具一览
 
 新增知识库的使用、审核与复盘流程见 [WIKI.md](WIKI.md)。默认使用项目独立目录。多个 MCP 进程可通过 `--wiki-root` 指向同一个共享目录。
@@ -161,6 +165,7 @@ luna check --json
 
 **耗时验收**　stdio 将检查和任务完成放在子进程中。同一会话的修改排队执行，读取可并发返回，客户端应按 JSON-RPC id 匹配响应。用 `luna_job_status` 读取执行中的请求。取消运行中的检查可发送 `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":42}}`，42 替换成原请求 id。检查上限 20 分钟。任务完成涉及写入，不支持强制取消，仍受各探针超时限制。Windows 仅向直接子进程发送终止信号。
 
+<a id="simulation"></a>
 ## 项目测算与实验
 
 项目维护 `docs/design-model.json`，字段为 rev、scenario、assumptions、combat、economy、downtimeMs。每轮按一次全命中战斗、固定额外时间和一次结算试算。参考 [模型示例](examples/design/design-model.json)。调用 `luna_design_impact` 传 `{"combat":{"damage":19}}` 可看到击杀、每分钟净收入与首次购买时间的差异。收益不可达时购买时间为 null。修改只用于本次测算。
@@ -177,6 +182,7 @@ luna check --json
 
 用 `action=get` 查看样本量、均值与判定。可另加 `offset=0` 开始按每页三条回看原始记录。`minSamples` 至少 30；达到门槛后用 95% 置信区间的全区间判定：lte 要求区间上界 ≤ target，gte 要求区间下界 ≥ target。均值已越线为 not_supported，均值达标但区间跨阈值是 inconclusive，样本不足为 insufficient。结果只说明均值与区间是否达标，不能证明因果关系。观察保存在项目的 `.luna/experiments/`。`action=propose` 将原始观察冻结在项目的 `.luna/evidence/`，只把摘要与证据引用送至 Wiki 待审区。中断后对同一项目和 Wiki 重试 propose。原始证据需由项目另行备份。候选按 reference 管理，保留人工审批。项目模型和决策版本须保持一致，改判时手工修订项目决策、增加 rev 并新建实验。
 
+<a id="release"></a>
 ## 第三轮升级与验收
 
 对带探针的项目，在框架目录执行以下命令查看差异。核对角色清单、脚本、断言与质量门槛后，用输出中的 expected 值和实际审核人署名执行第二条。首次建档也用这个流程。
@@ -206,6 +212,7 @@ node tools/acceptance.mjs approve /项目目录 <expected> <执行人> "说明�
 
 同一 stdio 进程最多缓存 8 份产物，原始 JSON 合计不超过 16 MiB。至少 512 行的数组查询可按字段建立内存 SQLite 索引。缺少 node:sqlite 或设置 LUNA_NO_SQLITE=1 时自动使用内存筛选。跨进程不共享缓存。
 
+<a id="upgrade"></a>
 ## 第四轮升级与验收
 
 升级前停掉旧写入端，备份项目的 .team、.luna、docs 和共享 Wiki。旧任务没有切片摘要时需要重新认领。新写入的审核记录带标题，实验使用快照和追加日志，回退时连同数据一起恢复。重启客户端并刷新工具列表，默认仍禁用探针。
