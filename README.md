@@ -4,6 +4,8 @@ Luna 是一个用于游戏早期验证的 HTML 原型工具。它把一个待验
 
 原型的页面、渲染方式和构建链由项目自己决定。Luna 不提供游戏引擎或页面模板；它提供设计依据、接口契约、角色分工、任务状态和验收流程。
 
+> 不知道先读哪篇？[using-luna.md](using-luna.md) 按任务给出入口索引。
+
 ## 适用范围
 
 适合：
@@ -97,6 +99,7 @@ luna commit --all -m "..."  # 先过闸门再提交
 
 ## 文档
 
+- [using-luna.md](using-luna.md)：按任务与现象选入口的索引（先看这个）。
 - [TUTORIAL.md](TUTORIAL.md)：从空目录到第一个模块通过闸门的十分钟流程。
 - [MCP.md](MCP.md)：MCP 工具、角色范围、单模型模式与实验。
 - [CLI.md](CLI.md)：命令、参数与边界。
@@ -107,6 +110,6 @@ luna commit --all -m "..."  # 先过闸门再提交
 
 ## 版本与许可
 
-当前版本 `v0.3.0`。`npm test` 覆盖 104 个检查。版本号由发布者指定；契约 schema 有独立版本号，升级用 `luna migrate`。
+当前版本 `v0.3.1`。`npm test` 覆盖 104 个检查。版本号由发布者指定；契约 schema 有独立版本号，升级用 `luna migrate`。
 
 MIT。
