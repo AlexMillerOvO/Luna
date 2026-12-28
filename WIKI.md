@@ -5,7 +5,7 @@
 
 已知领域时直接用 `luna_knowledge_search`。有问题但不确定领域时用 `luna_design_brief`。结果够用就停止检索，保留 id 和 rev。需要验收方法时，按同一 id 用 `luna_knowledge_get` 单取 `experiment`。
 
-需要实现细节时，参考层（`design/reference/` 的 34 篇、238 个切片）同样进入检索：单文件构建、Canvas 主循环、输入与暂停、无头浏览器与探针、TTK/经济/抽牌/覆盖/成长/路径公式、七个品类和排障。按 id 读取即可，例如 `luna wiki get 'design/reference/html-runtime/fixed-step-loop#steps'` 或 `luna_knowledge_get`。原有 192 个速查切片及其 id 保持不变；参考层与样例的索引见 [design/index.md](design/index.md)。
+需要实现细节时，参考层（`design/reference/` 的 44 篇、308 个切片）同样进入检索：单文件构建、Canvas 主循环、输入与暂停、无头浏览器与探针、截图与可玩循环证据、TTK/经济/抽牌/覆盖/成长/路径公式、七个品类、视觉工艺与完成度，以及排障。按 id 读取即可，例如 `luna wiki get 'design/reference/html-runtime/fixed-step-loop#steps'` 或 `luna_knowledge_get`。原有 192 个速查切片及其 id 保持不变；参考层与样例的索引见 [design/index.md](design/index.md)。
 
 | 场景 | MCP 工具 | 参数 |
 | --- | --- | --- |

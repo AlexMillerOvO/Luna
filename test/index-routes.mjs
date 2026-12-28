@@ -72,5 +72,38 @@ for (const [question, expected] of questions) {
   else misses.push(`${question}：期望 ${expected}，得到 ${result?.id ?? '无'}`);
 }
 assert.ok(hit >= 24, `路由题应至少命中 24/${questions.length}，实际 ${hit}。未命中：\n${misses.join('\n')}`);
+
+// 视觉、反馈、UI 与完成度：20 条真实任务，至少 16 条命中期望入口。
+const craftQuestions = [
+  ['对比度要达到多少，100ms 反馈的配方是什么', 'reference-craft'],
+  ['六轴评分卡每一轴的定义和评分标准', 'reference-craft'],
+  ['字号与间距体系该用哪些档位', 'reference-craft'],
+  ['没有音效素材时占位音的合成配方', 'reference-craft'],
+  ['UI 状态测试怎么覆盖深色和浅色背景', 'reference-craft'],
+  ['六轴视觉评分的评分标准与报告格式', 'reference-craft'],
+  ['镜头跟随的阻尼、死区和参数参考', 'reference-craft'],
+  ['完成度证据要包含哪些东西', 'reference-craft'],
+  ['UI 视觉系统的具体规范文档在哪', 'reference-craft'],
+  ['外壳与流程的参考页和状态定义', 'reference-craft'],
+  ['原型能跑了，怎么补齐 UI 和反馈', 'luna-craft'],
+  ['视觉打磨的执行顺序怎么安排', 'luna-craft'],
+  ['六轴评分低于 3 分，用 luna-craft 怎么修复', 'luna-craft'],
+  ['做改前改后的视觉评分与修复流程', 'luna-craft'],
+  ['给原型加 UI 状态和反馈音效，怎么动手', 'luna-craft'],
+  ['外壳重开要清空旧状态，怎么实现', 'luna-craft'],
+  ['给能跑的原型加反馈和声音，按什么步骤做', 'luna-craft'],
+  ['luna-craft 子技能负责做什么', 'luna-craft'],
+  ['按 luna-craft 做一次视觉与完成度打磨', 'luna-craft'],
+  ['原型已经能玩，接下来补齐视觉、UI 状态和外壳的执行流程', 'luna-craft'],
+];
+assert.equal(craftQuestions.length, 20);
+let craftHit = 0;
+const craftMisses = [];
+for (const [question, expected] of craftQuestions) {
+  const result = route(question, entries);
+  if (result?.id === expected) craftHit++;
+  else craftMisses.push(`${question}：期望 ${expected}，得到 ${result?.id ?? '无'}`);
+}
+assert.ok(craftHit >= 16, `视觉/完成度路由题应至少命中 16/${craftQuestions.length}，实际 ${craftHit}。未命中：\n${craftMisses.join('\n')}`);
 assert.equal(new Set(entries.map(e => e.id)).size, entries.length);
-console.log(`✓ 索引 ${entries.length} 条均有 id/Use when/Not for/File#锚点；${hit}/${questions.length} 条路由题命中`);
+console.log(`✓ 索引 ${entries.length} 条均有 id/Use when/Not for/File#锚点；基础 ${hit}/${questions.length} 与视觉/完成度 ${craftHit}/${craftQuestions.length} 条路由题命中`);

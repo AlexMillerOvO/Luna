@@ -9,7 +9,7 @@ import { designPages, getPages, lint, search } from '../src/wiki/query.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REF = path.join(ROOT, 'design/reference');
 const SAMPLES = path.join(ROOT, 'examples/reference');
-const TOPICS = ['html-runtime', 'verification', 'simulation', 'genres', 'troubleshooting'];
+const TOPICS = ['html-runtime', 'verification', 'simulation', 'genres', 'troubleshooting', 'visual-craft'];
 const SLICES = ['when', 'inputs', 'steps', 'example', 'failures', 'acceptance', 'sources'];
 const DOMAINS = ['gameplay', 'balance', 'economy', 'combat', 'level', 'psychology'];
 
@@ -25,8 +25,8 @@ function walk(dir, suffix, out = []) {
 
 const pages = walk(REF, '.md');
 const samples = walk(SAMPLES, '.mjs');
-assert.ok(pages.length >= 30 && pages.length <= 40, `参考页应为 30–40 篇，实际 ${pages.length}`);
-assert.ok(samples.length >= 10 && samples.length <= 15, `样例应为 10–15 个，实际 ${samples.length}`);
+assert.ok(pages.length >= 42 && pages.length <= 48, `参考页应为 42–48 篇，实际 ${pages.length}`);
+assert.ok(samples.length >= 18 && samples.length <= 24, `样例应为 18–24 个，实际 ${samples.length}`);
 
 const seenIds = new Set();
 for (const file of pages) {
@@ -155,4 +155,54 @@ for (const [query, expected] of questions) {
   else misses.push(`${query} → ${res.items.map(i => i.id).join(', ')}`);
 }
 assert.ok(hitTop3 >= Math.ceil(questions.length / 2), `前三条命中参考页应超过一半，实际 ${hitTop3}/${questions.length}\n${misses.join('\n')}`);
-console.log(`✓ 参考层 ${pages.length} 篇 × ${SLICES.length} 切片，${samples.length} 个样例可运行；${hitTop3}/${questions.length} 个设计问题前三条命中`);
+
+// 视觉、反馈、UI 与完成度：20 条真实问题，前三条至少命中一半。
+const visualQuestions = [
+  ['三行美术基调 调色板 对比度', 'visual-craft/art-bible-palette'],
+  ['调色板 token 对比度 4.5:1', 'visual-craft/art-bible-palette'],
+  ['占位素材 程序化 合成音', 'visual-craft/placeholder-art-audio'],
+  ['程序化 合成音 blip', 'visual-craft/placeholder-art-audio'],
+  ['100ms 反馈 可见 可听', 'visual-craft/game-feel-feedback'],
+  ['顿帧 震屏 数值缓动', 'visual-craft/game-feel-feedback'],
+  ['UI 视觉系统 字号 间距 状态', 'visual-craft/ui-visual-system'],
+  ['字号 间距 层级 过渡 100 250', 'visual-craft/ui-visual-system'],
+  ['UI 状态 测试 深色 浅色', 'visual-craft/ui-state-testing'],
+  ['状态 截图 重置 过渡', 'visual-craft/ui-state-testing'],
+  ['外壳 状态机 Title Paused Settings Ended', 'visual-craft/shell-and-flow'],
+  ['重开 清理 计数 状态', 'visual-craft/shell-and-flow'],
+  ['镜头 跟随 边界 阻尼 死区', 'visual-craft/camera-and-motion'],
+  ['震屏 上限 idle 落地 动作', 'visual-craft/camera-and-motion'],
+  ['视觉评分卡 六轴 1-5', 'visual-craft/visual-scorecard'],
+  ['首次截图 草稿 底线 3', 'visual-craft/visual-scorecard'],
+  ['可玩循环 端到端 重开', 'verification/playable-loop-proof'],
+  ['试玩埋点 事件 配对 注册表', 'verification/playtest-instrumentation'],
+  ['事件注册表 稳定 id 个人信息', 'verification/playtest-instrumentation'],
+  ['视觉评分 六轴 构建产物', 'visual-craft/visual-scorecard'],
+];
+assert.equal(visualQuestions.length, 20);
+let visualHits = 0;
+const visualMisses = [];
+for (const [query, expected] of visualQuestions) {
+  const prefix = `design/reference/${expected}#`;
+  const res = search(kb, { query, kind: 'design', limit: 3 });
+  if (res.items.some(i => i.id.startsWith(prefix))) visualHits++;
+  else visualMisses.push(`${query} → ${res.items.map(i => i.id).join(', ')}`);
+}
+assert.ok(visualHits >= Math.ceil(visualQuestions.length / 2), `视觉/反馈/UI/完成度问题前三条至少命中一半，实际 ${visualHits}/${visualQuestions.length}\n${visualMisses.join('\n')}`);
+
+// 证据纪律必须进入验证类参考页与模板，而不是只写在某一篇正文里。
+for (const rel of [
+  'design/reference/verification/playable-loop-proof.md',
+  'design/reference/verification/playtest-instrumentation.md',
+  'design/reference/verification/screenshot-evidence.md',
+  'design/reference/verification/frame-time-budget.md',
+]) {
+  const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  assert.match(text, /未验证|跳过/, `${rel} 必须列出未验证/跳过项`);
+  assert.match(text, /晚于|最新源码|当前构建摘要|当前源码/, `${rel} 必须说明证据新鲜度`);
+}
+const template = fs.readFileSync(path.join(ROOT, 'templates/reference-page.template.md'), 'utf8');
+assert.match(template, /\*\*未验证\/跳过\*\*/, '参考页模板必须留出未验证/跳过项');
+assert.match(template, /晚于.*源码/, '参考页模板必须要求证据晚于最新源码');
+
+console.log(`✓ 参考层 ${pages.length} 篇 × ${SLICES.length} 切片，${samples.length} 个样例可运行；${hitTop3}/${questions.length} 个设计问题与 ${visualHits}/${visualQuestions.length} 个视觉/完成度问题前三条命中`);

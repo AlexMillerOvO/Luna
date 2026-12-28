@@ -42,7 +42,7 @@ else {
 }
 if (!headingAnchor(main, 'using-luna-skill')) bad('SKILL.md 缺少 using-luna-skill 锚点');
 
-const expected = ['luna-bootstrap', 'luna-contract', 'luna-gate', 'luna-design', 'luna-simulate', 'luna-release', 'luna-recover'];
+const expected = ['luna-bootstrap', 'luna-contract', 'luna-gate', 'luna-design', 'luna-craft', 'luna-simulate', 'luna-release', 'luna-recover'];
 const dirs = fs.existsSync(path.join(SKILL, 'references'))
   ? fs.readdirSync(path.join(SKILL, 'references'), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).sort()
   : [];
@@ -81,6 +81,13 @@ for (const file of files) {
   if (rel.match(/\.md$/) && /\/Users\/|\/home\/|[A-Za-z]:\\\\/.test(text)) bad(rel + ' 含绝对本机路径，应使用 SKILL_DIR 相对约定');
 }
 if (!main.includes('MCP') || !main.includes('CLI')) bad('SKILL.md 需要同时说明 MCP 与 CLI 回退');
+if (!main.includes('操作边界')) bad('SKILL.md 缺少操作边界');
+if (!main.includes('假设清单')) bad('SKILL.md 缺少 bootstrap 的默认路径/假设清单约定');
+if (!read(path.join(SKILL, 'references/luna-bootstrap/luna-bootstrap.md')).includes('假设清单')) bad('luna-bootstrap 缺少假设清单');
+if (!read(path.join(SKILL, 'references/luna-gate/luna-gate.md')).includes('三层完成门槛')) bad('luna-gate 缺少三层完成门槛');
+if (!read(path.join(SKILL, 'references/luna-recover/luna-recover.md')).includes('状态路由')) bad('luna-recover 缺少状态路由');
+const craft = read(path.join(SKILL, 'references/luna-craft/luna-craft.md'));
+if (!craft.includes('六轴') || !craft.includes('100ms')) bad('luna-craft 需要覆盖六轴评分与 100ms 反馈');
 
 if (problems.length) {
   for (const p of problems) console.error('✗ ' + p);

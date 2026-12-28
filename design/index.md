@@ -102,6 +102,22 @@
 | [确定性随机与种子](reference/html-runtime/deterministic-random.md) | 需要种子、重放、随机序列与固定步配合 |
 | [资源加载与就绪](reference/html-runtime/asset-loading.md) | 要处理预加载、超时、失败上抛与 `__ready` 置位时机 |
 
+<a id="reference-craft"></a>
+### 视觉与完成度
+
+| 页面 | 什么时候读 |
+| --- | --- |
+| [美术基调与调色板](reference/visual-craft/art-bible-palette.md) | 要先定三行美术基调、配色角色、对比度与轮廓语言 |
+| [占位素材与占位音](reference/visual-craft/placeholder-art-audio.md) | 没有正式素材时，要让占位图形与程序合成音也像有意设计 |
+| [反馈手感](reference/visual-craft/game-feel-feedback.md) | 状态变化 100ms 内没有可见/可听回应，数值瞬跳、命中没分量 |
+| [UI 视觉系统](reference/visual-craft/ui-visual-system.md) | 要定字号、间距、层级、状态、过渡与安全边距，避免默认控件感 |
+| [UI 状态测试](reference/visual-craft/ui-state-testing.md) | 要覆盖多状态、极端数据、深浅背景与稳定截图，不只截一张图 |
+| [外壳与流程](reference/visual-craft/shell-and-flow.md) | 要统一 Title/Paused/Settings/Ended，重开必须回到干净状态 |
+| [镜头与运动](reference/visual-craft/camera-and-motion.md) | 镜头跟随、阻尼、死区、震屏上限与角色 idle/移动/落地动作 |
+| [视觉评分卡](reference/visual-craft/visual-scorecard.md) | 要按六轴打分、修复低于 3 分的项并留下改前/改后证据 |
+
+可运行样例：[contrast-palette.mjs](../examples/reference/visual-craft/contrast-palette.mjs)、[feedback-timing.mjs](../examples/reference/visual-craft/feedback-timing.mjs)、[loop-shell.mjs](../examples/reference/visual-craft/loop-shell.mjs)、[ui-states.mjs](../examples/reference/visual-craft/ui-states.mjs)。
+
 <a id="reference-verification"></a>
 ### 验证
 
@@ -113,6 +129,8 @@
 | [截图与摘要证据](reference/verification/screenshot-evidence.md) | 要让截图可追溯到当前构建、防止旧图冒充新图 |
 | [帧时间与性能预算](reference/verification/frame-time-budget.md) | 要采样帧耗时、算 p99/worst 并设性能红线 |
 | [探针反模式](reference/verification/probe-anti-patterns.md) | 探针假通过、只判就绪、写死坐标或没有反例时 |
+| [可玩循环证明](reference/verification/playable-loop-proof.md) | 要从 Ready 驱动到胜负、重开并再驱动一次，抓残留状态 |
+| [试玩埋点](reference/verification/playtest-instrumentation.md) | 要先声明事件清单，再核对配对、稳定 id、测试标记与无个人信息 |
 
 <a id="reference-simulation"></a>
 ### 策划试算
@@ -181,5 +199,5 @@
 1. 参考页只放在 `design/reference/<主题>/<页面>.md`，主题与文件名只使用小写英文、数字和连字符。
 2. 每页顶部写 `**主题**`、`**领域**`、`**关键词**` 三行；每个切片的标题下先给一行 `**速查**`，方便 `detail=card` 只返回速查句。
 3. 七个切片锚点按顺序写全：`when`、`inputs`、`steps`、`example`、`failures`、`acceptance`、`sources`。
-4. `example` 与 `acceptance` 必须能执行：给出真实命令或仓库里存在的样例路径；`failures` 写症状与修法，不写泛泛提醒。
-5. 新增或修改参考页后运行 `node tools/knowledge-version.mjs --lock`，并跑 `test/reference.mjs` 与 `npm test`。
+4. `example` 与 `acceptance` 必须能执行：给出真实命令或仓库里存在的样例路径；`failures` 写症状与修法，不写泛泛提醒。验收要写明证据来源与生成时间，验证输出必须晚于最新源码或构建，并列出未验证/跳过项；模板见 [`templates/reference-page.template.md`](../templates/reference-page.template.md)。
+5. 新增或修改参考页后先归档旧切片再运行 `node tools/knowledge-version.mjs --lock`，并跑 `test/reference.mjs` 与 `npm test`。

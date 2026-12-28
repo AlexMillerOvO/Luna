@@ -21,7 +21,7 @@ try {
   const install = run(['tools/install-skills.mjs', '--target', target]);
   assert.equal(install.status, 0, install.stdout + install.stderr);
   const installed = path.join(target, 'using-luna');
-  for (const rel of ['SKILL.md', 'references/luna-bootstrap/luna-bootstrap.md', 'luna/bin/luna.mjs', 'luna/using-luna.md', 'luna/design/reference/html-runtime/fixed-step-loop.md']) {
+  for (const rel of ['SKILL.md', 'references/luna-bootstrap/luna-bootstrap.md', 'references/luna-craft/luna-craft.md', 'luna/bin/luna.mjs', 'luna/using-luna.md', 'luna/design/reference/html-runtime/fixed-step-loop.md', 'luna/design/reference/visual-craft/visual-scorecard.md', 'luna/examples/reference/visual-craft/loop-shell.mjs']) {
     assert.ok(fs.existsSync(path.join(installed, rel)), '安装后缺少 ' + rel);
   }
   // 已存在时拒绝覆盖；--force 才替换。
@@ -41,6 +41,7 @@ try {
   // SKILL.md 的 frontmatter 足够被 DSH 目录读取。
   const main = fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8');
   assert.match(main, /^---\nname: using-luna\ndescription: "[\s\S]+"\n---\n/);
+  assert.match(main, /luna-craft/, 'SKILL.md 应能发现 luna-craft');
   console.log('✓ using-luna Skill 可安装到独立目录，自带 CLI 可运行，重复安装与 --force 行为正确');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

@@ -151,6 +151,7 @@ console.log('RPG probe PASS');
 - 剧情分支必须成立：证人在场返回 `witness`；证人缺席但登记簿在返回 `ledger`；两者皆无但阵营为 `city` 返回 `captain`；全部失效返回 `null`，界面必须把这个 `null` 显示成「暂时无路可走」，不能静默卡住。
 - 浏览器原型验收：相同初始状态和固定随机源下，连续两次得到同一场战斗结果；胜负页、成长页与线索提示都可见；至少 5 名试玩者各跑两次，第二次能说出要改选的成长或打法。若无人改变下一战行动，回到数值或机制调整。
 - 相关公式样例可加跑：`node examples/reference/simulation/ttk.mjs` 与 `node examples/reference/simulation/growth.mjs`，退出码均应为 0；它们与页面探针共享同一套计算口径。
+- 可读性 + 反馈可见：按 [UI 视觉系统](../visual-craft/ui-visual-system.md) 与 [视觉评分卡](../visual-craft/visual-scorecard.md) 检查；关键数值与操作反馈在深浅背景上可读，操作后 100ms 内可见回应，不达标列为未通过项。
 
 <!-- slice: sources -->
 ## 来源

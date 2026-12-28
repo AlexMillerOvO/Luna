@@ -32,7 +32,7 @@
 
    结果先看速查句，足够就停止；需要验证方法时只取 `experiment`，需要改判时取 `reconsiderIf`。引用时保留 id 与 rev。
 
-3. **查参考层**：HTML 运行时、验证、数值试算、品类、排障的深挖页在 `luna/design/reference/<主题>/<页面>.md`，同样按 `design/reference/... #锚点` 检索与引用；总索引见 `luna/design/index.md`。项目自己的 `design/` 优先级高于内置。
+3. **查参考层**：HTML 运行时、验证、数值试算、品类、视觉工艺、排障的深挖页在 `luna/design/reference/<主题>/<页面>.md`，同样按 `design/reference/... #锚点` 检索与引用；总索引见 `luna/design/index.md`。需要可读性、UI、反馈、声音或完成度时先看 `visual-craft` 的 `art-bible-palette`、`ui-visual-system`、`game-feel-feedback`、`visual-scorecard`，再交给 `luna-craft` 执行。项目自己的 `design/` 优先级高于内置。
 
 ## MCP 路径
 

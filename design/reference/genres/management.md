@@ -150,6 +150,7 @@ console.log('MANAGEMENT probe PASS');
 - 至少运行 5 次不同的订单需求序列（或 5 个不同随机种子），记录首批订单完成时间、最低现金与瓶颈迁移；任一扩产没有缩短交期时，必须能从 HUD 或日志指出瓶颈未迁移（`design/23_management#tuning`）。
 - 相关样例：运行 `node examples/reference/simulation/economy.mjs`，退出码为 0，核对净收入、首次购买时间与不可达分支的断言。
 - 失败可判定：收款前现金为负必须触发警告或失败提示，不能静默继续；订单逾期必须能看到延误的是哪道工序，而不是只有最终数字。
+- 可读性 + 反馈可见：按 [UI 视觉系统](../visual-craft/ui-visual-system.md) 与 [视觉评分卡](../visual-craft/visual-scorecard.md) 检查；关键数值与操作反馈在深浅背景上可读，操作后 100ms 内可见回应，不达标列为未通过项。
 
 <!-- slice: sources -->
 ## 来源

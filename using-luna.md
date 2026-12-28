@@ -14,6 +14,7 @@ Luna 是用于游戏早期验证的 HTML 原型工具。它的说明分布在根
 
 - **多个都像**：选更具体、更贴近当前动作的一条。改契约并提交 → 先 `contracts`，提交前再看 `gates`；不知道验收怎么设计 → `gates`，知道要发布 → `release`。
 - **先粗后细**：不知道整体定位 → `positioning`；已经决定开工 → `tutorial` 或 `scaffold`；知道大概领域想要做法 → `reference-*`。
+- **视觉与完成度在原型能跑后做**：可读性、UI、反馈、声音、外壳与视觉评分 → `luna-craft` 或 `reference-craft`，不等同于发布前审批。
 - **都不像**：回到 [README.md](README.md) 找定位，或看 [skills/using-luna/SKILL.md](skills/using-luna/SKILL.md) 的 Skill 入口。
 - **按现象找入口**：直接用下面的表。
 
@@ -57,23 +58,27 @@ Luna 是用于游戏早期验证的 HTML 原型工具。它的说明分布在根
 - **design-index** — 28 章设计切片与品类索引。Use when：要按章节找设计切片、7 个品类、跨品类机制、速查与验收判据。Not for：需要参考层的完整实现步骤。File：`design/index.md#design-index`
 - **reference-runtime** — HTML 原型运行时参考：构建、主循环、输入、暂停、存档、音频、响应式、随机、资源加载。Use when：写 HTML 原型时要深入单文件构建、Canvas 主循环、固定步长、键盘鼠标、指针锁、暂停状态机、存档、WebAudio、响应式画布、确定性随机或资源加载。Not for：通用策划选题。File：`design/index.md#reference-runtime`
 - **reference-verification** — 验证参考：探针、就绪信号、无头浏览器、截图、帧预算、反模式。Use when：写探针的 `run`/`counterexample`（positive and negative probe）、设计 `__ready`/`__errors`/`__stats`、用无头浏览器验收、截图摘要、帧时间预算或排查假阳性探针。Not for：发布验收基线流程。File：`design/index.md#reference-verification`
+- **reference-craft** — 视觉与完成度参考：调色板、占位素材与音、反馈、UI 视觉系统与字号间距、状态测试、外壳、镜头、六轴视觉评分等标准与做法。Use when：要查具体标准或参考页：对比度多少、100ms 反馈配方、字号间距、占位音、深浅背景状态测试、六轴评分定义、镜头参数或完成度证据。Not for：动手补齐原型 UI 与反馈（用 luna-craft）、只验证数值或逻辑、正式发布审批。File：`design/index.md#reference-craft`
 - **reference-simulation** — 数值试算参考：TTK、经济、抽牌、覆盖、成长、路径。Use when：要查 TTK、经济可得性、抽卡起手概率（opening hand draw probability）、塔防覆盖窗口、成长曲线或路径预算的公式、假设、样例和反例。Not for：项目实验登记与统计。File：`design/index.md#reference-simulation`
 - **reference-genres** — 品类参考：RPG、Roguelike、SLG、模拟经营、卡牌、塔防、三消。Use when：要做或评审 RPG、Roguelike、SLG、模拟经营、卡牌、塔防、三消的早期 HTML 原型，需要最小切片与验证。Not for：通用 HTML 技术实现。File：`design/index.md#reference-genres`
 - **reference-troubleshooting** — 排障参考：探针、版本、锁、范围、跨平台路径。Use when：探针失败、版本过期、锁残留或日志恢复、写入范围越界、跨平台路径与换行问题。Not for：只做开工前的预防性清单。File：`design/index.md#reference-troubleshooting`
 - **skill** — 把 Luna 安装为 DSH Skill。Use when：想用 Skill 让 agent 自动发现 Luna 能力、安装 `using-luna`、查看子技能或没有 MCP 时的 CLI 回退。Not for：直接查某个命令用法。File：`skills/using-luna/SKILL.md#using-luna-skill`
+- **luna-craft** — `using-luna` 子技能：动手补齐原型视觉与完成度，按美术基调、UI、反馈、声音/外壳与评分流程执行。Use when：要实际改造一个能跑的原型：安排视觉补齐顺序、做改前改后六轴评分与低分修复、加 UI 状态、反馈音效或外壳重开（visual craft pass）。Not for：只查标准与参考页（用 reference-craft）、只验证公式与数值、正式发布基线审批。File：`skills/using-luna/references/luna-craft/luna-craft.md#luna-craft`
 
 ## 按现象找入口
 
 | 你看到的现象 | 先读哪个入口 |
 | --- | --- |
 | `luna check` 失败，不知道是探针、契约还是范围问题 | `gates`，需要逐步定位时看 `reference-troubleshooting` |
-| 指标全部通过，但我觉得不算做完 | `gates` 和 `judgment` |
+| 指标全部通过，但我觉得不算做完 | `gates` 的三层完成门槛和 `judgment` |
 | 子 agent 回报「已完成」，没有命令和数字 | `dispatch` 和 `judgment` |
 | 版本号对不上、提交被拒、过期输入 | `upgrade` 或 `reference-troubleshooting` |
 | 文档和代码不一致、事件幽灵或空监听 | `contracts` 和 `project-docs` |
 | 不知道先看哪篇、或者任务表述很宽 | 回到本页的「路由规则」，都不像时读 [README.md](README.md) |
 | 写 HTML 原型卡在某个浏览器能力 | `reference-runtime` |
 | 数值算出来和直觉不一致 | `reference-simulation` |
+| 原型能跑但画面平、字难读、没反馈、不像一个游戏 | `luna-craft`，做法见 `reference-craft` |
+| 截图有了但证明不了它在动、证据比源码旧 | `reference-verification`，先看 `playable-loop-proof` 与 `screenshot-evidence` |
 | 只想让模型自动发现 Luna 能力 | `skill` |
 
 ## 先对齐的名词
